@@ -600,6 +600,7 @@ const (
 	ClosedUnreviewed = "closed before the review"
 	MergedMidway     = "stopped: merged during the review"
 	ClosedMidway     = "stopped: closed during the review"
+	MovedMidway      = "superseded: new commits during the review"
 )
 
 // StoppedByYou is what a review says when you stopped it while it was queued or running.

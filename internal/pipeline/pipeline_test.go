@@ -361,41 +361,53 @@ func TestPostAuto(t *testing.T) {
 	}
 }
 
-// A running review is stopped once its PR is merged, not by a failed look at the PR, and the watch ends with the
-// review.
+// A running review is stopped once its PR is merged or gets new commits, not by a failed look at the PR, and the
+// watch ends with the review.
 func TestWatchPR(t *testing.T) {
-	answers := []struct {
-		p   store.PRStatus
-		err error
-	}{{store.PRStatus{State: store.PROpen}, nil}, {store.PRStatus{}, errors.New("502")},
-		{store.PRStatus{State: store.PRMerged, By: "dev"}, nil}}
-	calls := 0
+	type look struct {
+		p    store.PRStatus
+		head string
+		err  error
+	}
+	open := store.PRStatus{State: store.PROpen}
+	watch := func(looks []look) (error, int) {
+		calls := 0
+		ctx, stop := context.WithCancelCause(context.Background())
+		defer stop(nil)
+		done := make(chan struct{})
+		go func() {
+			defer close(done)
+			watchPR(ctx, time.Millisecond, "aaa", func() (store.PRStatus, string, error) {
+				l := looks[min(calls, len(looks)-1)]
+				calls++
+				return l.p, l.head, l.err
+			}, stop)
+		}()
+		select {
+		case <-done:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the watch never stopped the review")
+		}
+		return context.Cause(ctx), calls
+	}
+
+	cause, calls := watch([]look{{open, "aaa", nil}, {store.PRStatus{}, "", errors.New("502")},
+		{store.PRStatus{State: store.PRMerged, By: "dev"}, "aaa", nil}})
+	var over prOver
+	if !errors.As(cause, &over) || over.status.State != store.PRMerged || calls != 3 {
+		t.Errorf("cause %v after %d looks, want the PR merged after 3", cause, calls)
+	}
+	cause, calls = watch([]look{{open, "aaa", nil}, {store.PRStatus{State: store.PRDraft}, "bbb", nil}})
+	var moved prMoved
+	if !errors.As(cause, &moved) || moved.head != "bbb" || calls != 2 {
+		t.Errorf("cause %v after %d looks, want the PR moved to bbb after 2", cause, calls)
+	}
+
 	ctx, stop := context.WithCancelCause(context.Background())
-	defer stop(nil)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
-		watchPR(ctx, time.Millisecond, func() (store.PRStatus, error) {
-			a := answers[min(calls, len(answers)-1)]
-			calls++
-			return a.p, a.err
-		}, stop)
-	}()
-	select {
-	case <-done:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the watch never stopped the review")
-	}
-	var over prOver
-	if !errors.As(context.Cause(ctx), &over) || over.status.State != store.PRMerged || calls != 3 {
-		t.Errorf("cause %v after %d looks, want the PR merged after 3", context.Cause(ctx), calls)
-	}
-
-	ctx, stop = context.WithCancelCause(context.Background())
-	done = make(chan struct{})
-	go func() {
-		defer close(done)
-		watchPR(ctx, time.Hour, func() (store.PRStatus, error) { return store.PRStatus{}, nil }, stop)
+		watchPR(ctx, time.Hour, "aaa", func() (store.PRStatus, string, error) { return open, "aaa", nil }, stop)
 	}()
 	stop(nil)
 	select {

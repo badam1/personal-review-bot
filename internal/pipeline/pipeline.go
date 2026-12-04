@@ -55,7 +55,7 @@ func CloseOutIfOver(st *store.Store, repo string, number int, p store.PRStatus) 
 	return 0, nil
 }
 
-// prWatch is how often a running review asks GitHub whether its PR is still open.
+// prWatch is how often a running review asks GitHub whether its PR is still open, at the commit it reviews.
 var prWatch = time.Minute
 
 // prOver is the cause a review is stopped with: its PR was merged or closed while it ran.
@@ -63,9 +63,15 @@ type prOver struct{ status store.PRStatus }
 
 func (o prOver) Error() string { return "the PR was " + o.status.State }
 
-// watchPR stops a review, through stop, once its PR is merged or closed: nobody would read the rest of it. A failed
-// look at the PR changes nothing; the next one may work.
-func watchPR(ctx context.Context, every time.Duration, state func() (store.PRStatus, error), stop context.CancelCauseFunc) {
+// prMoved is the cause a review is stopped with when its PR gets new commits while it runs: head is the new one.
+type prMoved struct{ head string }
+
+func (m prMoved) Error() string { return "the PR moved to " + m.head }
+
+// watchPR stops a review of the PR at commit head, through stop, once the PR is merged or closed, or gets new
+// commits: nobody would read the rest of it. A failed look at the PR changes nothing; the next one may work.
+func watchPR(ctx context.Context, every time.Duration, head string, look func() (store.PRStatus, string, error),
+	stop context.CancelCauseFunc) {
 	t := time.NewTicker(every)
 	defer t.Stop()
 	for {
@@ -74,8 +80,13 @@ func watchPR(ctx context.Context, every time.Duration, state func() (store.PRSta
 			return
 		case <-t.C:
 		}
-		if p, err := state(); err == nil && p.Over() {
+		switch p, now, err := look(); {
+		case err != nil:
+		case p.Over():
 			stop(prOver{p})
+			return
+		case now != "" && now != head:
+			stop(prMoved{now})
 			return
 		}
 	}
@@ -126,8 +137,20 @@ func (d Deps) Current() Deps {
 }
 
 // Run reviews the PR behind review id. It records every outcome in the store and only returns an error for
-// failures it could not record.
-func Run(ctx context.Context, d Deps, id int64) (err error) {
+// failures it could not record. If the PR gets new commits while it runs, the review stops and a review of the new
+// head takes its place at once.
+func Run(ctx context.Context, d Deps, id int64) error {
+	for {
+		var next int64
+		if err := run(ctx, d, id, &next); err != nil || next == 0 || ctx.Err() != nil {
+			return err
+		}
+		id = next
+	}
+}
+
+// run is one review of Run. When the review stops for new commits, next is the review of the new head.
+func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 	r, err := d.Store.Get(id)
 	if err != nil {
 		return err
@@ -146,21 +169,34 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 		d.Log("%s: %s", tag, decision)
 		return d.Store.Finish(id, store.Done, decision, "", "")
 	}
-	// stopped is what the review says if it was stopped: its PR was merged or closed while it ran, or you stopped it.
-	stopped := func() (string, bool) {
+	// halt ends the review if it was stopped, and says whether it was: its PR was merged or closed while it ran, got
+	// new commits (a review of those takes its place), or you stopped it.
+	halt := func() (bool, error) {
 		var over prOver
+		var moved prMoved
 		switch cause := context.Cause(ctx); {
 		case errors.As(cause, &over):
 			_ = d.Store.SetPRStatus(r.Repo, r.Number, over.status)
-			return overDecision(over.status.State, true), true
+			return true, skip(overDecision(over.status.State, true))
+		case errors.As(cause, &moved):
+			if err := skip(store.MovedMidway); err != nil {
+				return true, err
+			}
+			nid, err := d.Store.Insert(&store.Review{Repo: r.Repo, Number: r.Number, URL: r.URL, Title: r.Title,
+				Author: r.Author, HeadSHA: moved.head, Status: store.Running, Source: r.Source, DryRun: r.DryRun, Deep: r.Deep})
+			if err == nil {
+				*next = nid
+				d.Log("%s: reviewing %.7s instead", tag, moved.head)
+			}
+			return true, err
 		case errors.Is(cause, errStopped):
-			return store.StoppedByYou, true
+			return true, skip(store.StoppedByYou)
 		}
-		return "", false
+		return false, nil
 	}
 	fail := func(e error) error {
-		if decision, ok := stopped(); ok {
-			return skip(decision)
+		if halted, err := halt(); halted {
+			return err
 		}
 		d.Log("%s: failed: %v", tag, e)
 		return d.Store.Finish(id, store.Failed, "failed", "", e.Error())
@@ -189,9 +225,9 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 		return skip(overDecision(status.State, false))
 	}
 	if !status.Over() {
-		go watchPR(ctx, prWatch, func() (store.PRStatus, error) {
+		go watchPR(ctx, prWatch, pr.HeadSHA, func() (store.PRStatus, string, error) {
 			pr, err := d.GH.GetPR(r.Repo, r.Number)
-			return PRStatus(pr), err
+			return PRStatus(pr), pr.HeadSHA, err
 		}, stop)
 	}
 	files, err := d.GH.Files(r.Repo, r.Number)
@@ -382,8 +418,8 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 			cands = append(cands, agents.NewCandidate(fid, res.agent, f))
 		}
 	}
-	if decision, ok := stopped(); ok {
-		return skip(decision)
+	if halted, err := halt(); halted {
+		return err
 	}
 	if len(failed) == len(plan.Agents) {
 		return fail(fmt.Errorf("all reviewers failed: %s", strings.Join(failed, "; ")))
@@ -401,8 +437,8 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 	ver, run, err := kit.Verify(ctx, plan.VerifierModel, in, cands, strings.Join(accounts, "\n"), d.Cfg.AgentTimeout)
 	_ = d.Store.AddCost(id, run.Cost)
 	saveRun(d, id, agents.VerifierAgent, plan.VerifierModel, len(ver.Verdicts), run, err)
-	if decision, ok := stopped(); ok {
-		return skip(decision)
+	if halted, err := halt(); halted {
+		return err
 	}
 	if err != nil {
 		d.Log("%s: verifier failed, its %d finding(s) go to the confirmation page unverified: %v", tag, len(cands), err)
