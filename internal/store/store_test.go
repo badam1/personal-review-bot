@@ -330,3 +330,36 @@ func TestPostedEdits(t *testing.T) {
 		t.Errorf("VerbatimShare() = %v, want ~0.667", got)
 	}
 }
+
+// HeldReviews lists a PR while its latest review is held, oldest first, and never an ignored PR or one since merged
+// or closed.
+func TestHeldReviews(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "reviews.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	add := func(number int, status string) int64 {
+		id, err := s.Insert(&Review{Repo: "o/r", Number: number, Status: Running, Source: "auto"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = s.Finish(id, status, "", "", "")
+		return id
+	}
+	first := add(1, Held)
+	second := add(2, Held)
+	add(3, Held)
+	add(3, Queued) // started since
+	add(4, Held)
+	_ = s.IgnorePR("o/r", 4)
+	add(5, Held)
+	_ = s.SetPRStatus("o/r", 5, PRStatus{State: PRMerged, ChangedAt: time.Now()})
+	got, err := s.HeldReviews()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ID != first || got[1].ID != second {
+		t.Errorf("got %+v, want reviews %d and %d", got, first, second)
+	}
+}

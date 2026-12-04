@@ -73,6 +73,7 @@ func TestReviewReason(t *testing.T) {
 	}{
 		{"never seen", gh.PR{HeadSHA: "a"}, nil, "auto"},
 		{"already running", gh.PR{HeadSHA: "b"}, reviewed(store.Running, "a", time.Hour), ""},
+		{"held for you, then re-requested and pushed", gh.PR{HeadSHA: "b", RequestedAt: now.Add(-time.Minute)}, reviewed(store.Held, "a", time.Hour), ""},
 		{"same head, no new request", gh.PR{HeadSHA: "a", RequestedAt: now.Add(-2 * time.Hour)}, reviewed(store.Done, "a", time.Hour), ""},
 		{"author re-requested", gh.PR{HeadSHA: "a", RequestedAt: now.Add(-time.Minute)}, reviewed(store.Done, "a", time.Hour), "re-request"},
 		{"new commits after cooldown", gh.PR{HeadSHA: "b"}, reviewed(store.AwaitingYou, "a", time.Hour), "new commits"},

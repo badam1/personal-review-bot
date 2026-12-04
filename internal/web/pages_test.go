@@ -908,3 +908,32 @@ func TestReviewOfMergedPR(t *testing.T) {
 		t.Errorf("a review started after the merge was closed out: %s %q", r.Status, r.Decision)
 	}
 }
+
+// A review held back while the plan was nearly used up waits on the main page with what it would take, and Start
+// queues it as one you asked for, which the plan's usage no longer holds.
+func TestHeldBack(t *testing.T) {
+	s := newSite(t)
+	s.srv.d.Cfg.HoldAt = 70
+	held := s.review(60, store.Held, "held: your plan is at 82% of its 5h limit")
+	_, page := s.get("/")
+	want(t, page, `<h2 id="held" class="h2">Held back <span class="count need">1</span></h2>`, "at 70% or more",
+		fmt.Sprintf(`<a class="ttl" href="/r/%d">PR 60</a>`, held), "+100 −20 in 2 files", `value="start">Start review</button>`)
+	_, page = s.get(fmt.Sprintf("/r/%d", held))
+	want(t, page, "held: your plan is at 82% of its 5h limit", ">Start review</button>")
+
+	rec := s.post(fmt.Sprintf("/r/%d", held), url.Values{"action": {"start"}, "back": {"/"}})
+	if loc := rec.Header().Get("Location"); loc != "/?msg=Started." {
+		t.Errorf("redirect = %q", loc)
+	}
+	latest, _ := s.st.Latest("acme/infra", 60)
+	if latest.ID == held || latest.Status != store.Queued || latest.Source != "manual" {
+		t.Errorf("started review: %+v", latest)
+	}
+	if _, page = s.get("/"); strings.Contains(page, `id="held"`) {
+		t.Error("a started review is still held back")
+	}
+	rec = s.post(fmt.Sprintf("/r/%d", latest.ID), url.Values{"action": {"start"}})
+	if loc := rec.Header().Get("Location"); !strings.Contains(loc, "isn%27t+held") {
+		t.Errorf("starting a queued review: redirect = %q", loc)
+	}
+}

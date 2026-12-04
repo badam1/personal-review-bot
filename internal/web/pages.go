@@ -248,7 +248,7 @@ func (s *server) history(w http.ResponseWriter, r *http.Request) {
 	p := historyPage{F: store.HistoryFilter{Repo: q.Get("repo"), Author: q.Get("author"), Status: q.Get("status"), PR: q.Get("pr")},
 		PRStates: []string{store.PROpen, store.PRDraft, store.PRMerged, store.PRClosed}, Token: s.token,
 		Statuses: [][2]string{{store.AwaitingYou, "🙋 needs you"}, {store.Done, "✅ done"}, {store.Failed, "⚠️ failed"},
-			{store.Ignored, "💤 skipped"}, {"active", "🔄 queued or running"}}}
+			{store.Ignored, "💤 skipped"}, {store.Held, "✋ held"}, {"active", "🔄 queued or running"}}}
 	p.Page, _ = strconv.Atoi(q.Get("page"))
 	p.Page = max(1, p.Page)
 	var errs [4]error

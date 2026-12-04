@@ -584,6 +584,21 @@
     </article>{{end}}
   </section>{{end}}</div>
 
+  {{if .HeldBack}}<section class="sect" aria-labelledby="held">
+    <h2 id="held" class="h2">Held back <span class="count need">{{len .HeldBack}}</span></h2>
+    <p class="fine">Requested while your Claude plan was at {{.HoldAt}}% or more of its limit, so they wait for you. Start the ones worth what is left.</p>
+    {{range .HeldBack}}<article class="card row">
+      <div class="main">
+        <a class="ttl" href="/r/{{.ID}}">{{.Title}}</a>
+        <div class="meta"><a class="mono pr" href="{{timeline .Repo .Number}}" title="{{.Repo}}: every review of this PR">{{repoName .Repo}}#{{.Number}}</a>
+          <span>by <b>@{{.Author}}</b></span>{{if ne .Source "auto"}}<span>{{.Source}}</span>{{end}}{{with .Tier}}<span class="size {{sizeKind .}}">{{.}}</span>{{end}}
+          <span class="mono">+{{.Additions}} −{{.Deletions}} in {{.Files}} files</span>{{template "labels" .Labels}}<span>{{ago .CreatedAt}}</span></div>
+      </div>
+      <div class="side">{{template "gh-pr" .URL}}<form method="post" action="/r/{{.ID}}"><input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="back" value="/">
+        <button class="btn primary small" name="action" value="start">Start review</button></form></div>
+    </article>{{end}}
+  </section>{{end}}
+
   {{if .Failed}}<section class="sect" aria-labelledby="failed">
     <div class="sechead"><h2 id="failed" class="h2">Failed · last 7 days</h2>
       {{if gt (len .Failed) 1}}<form method="post" action="/retry"><input type="hidden" name="csrf" value="{{.Token}}"><button class="btn small">Retry all {{len .Failed}}</button></form>{{end}}</div>
@@ -763,7 +778,7 @@
         {{with .R.Decision}}<p>{{.}}</p>{{end}}
         {{template "approval" .R}}
         {{if and (ne .R.Status "queued") (ne .R.Status "running") (not .Newer)}}<form method="post" action="/r/{{.R.ID}}"><input type="hidden" name="csrf" value="{{.Token}}">
-          <div class="grid2">{{if eq .R.Status "failed"}}<button class="btn primary" name="action" value="rereview">{{template "i-retry"}}Retry</button>{{else}}<button class="btn" name="action" value="rereview" title="Review the PR again at its latest commit">{{template "i-retry"}}Re-review</button>{{end}}
+          <div class="grid2">{{if eq .R.Status "failed"}}<button class="btn primary" name="action" value="rereview">{{template "i-retry"}}Retry</button>{{else if eq .R.Status "held"}}<button class="btn primary" name="action" value="rereview" title="Review it now, at its latest commit">Start review</button>{{else}}<button class="btn" name="action" value="rereview" title="Review the PR again at its latest commit">{{template "i-retry"}}Re-review</button>{{end}}
             <button class="btn deep" name="action" value="deep" title="Review it again at its latest commit as if it were large: Opus reviewers and verifier, the design review and the follow-up check, without the usage savings">Deep review</button></div></form>
         {{else if .Newer}}<p class="fine">A newer review of this PR exists.</p>{{else}}<p class="fine">It's being reviewed now.</p>{{end}}
       </div>{{end}}
@@ -1046,6 +1061,11 @@
       <div class="zbar"><span class="z1" style="width: {{.Usual}}%"></span><span class="z2" style="width: {{.Cheaper}}%"></span><span class="z3" style="width: {{.Cheapest}}%"></span>
         {{if ge $.Usage 0}}<span class="now" style="left: {{$.Mark}}%" title="Now: {{$.Usage}}% of the fuller limit"></span>{{end}}</div>
       <div class="zlabels" style="grid-template-columns: {{.Usual}}% {{.Cheaper}}% {{.Cheapest}}%"><span>Usual models{{if ge $.Usage 0}} · now {{$.Usage}}%{{end}}</span><span>Cheaper</span><span>Cheapest</span></div>
+    </div>{{end}}
+    {{with index .F "HOLD_AT"}}<div class="srow" data-row data-label="Hold requested reviews from" data-unit="%">
+      <div class="what"><span class="slabel"><label for="s-HOLD_AT">Hold requested reviews from</label>{{template "changed" .}}</span>
+        <p class="desc">Of the same limit: a requested review waits on the main page until you start it, so you choose what the rest of the plan goes to. 100 never holds one.</p></div>
+      <div class="ctl">{{template "number" (num . 0 100 "% used")}}{{template "set-note" .}}</div>
     </div>{{end}}
     {{with index .F "SAVE_AT"}}<div class="srow" data-row data-label="Cheaper models from" data-unit="%">
       <div class="what"><span class="slabel"><label for="s-SAVE_AT">Cheaper models from</label>{{template "changed" .}}</span>

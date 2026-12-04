@@ -301,10 +301,11 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	active, err2 := s.d.Store.Active()
 	recent, err3 := s.d.Store.Recent(10)
 	failed, err4 := s.d.Store.Failures(time.Now().Add(-retryWindow))
+	heldBack, err7 := s.d.Store.HeldReviews()
 	now := time.Now()
 	today, err5 := s.d.Store.Totals(time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, now.Location()))
 	week, err6 := s.d.Store.Totals(now.AddDate(0, 0, -7))
-	if err := errors.Join(err1, err2, err3, err4, err5, err6); err != nil {
+	if err := errors.Join(err1, err2, err3, err4, err5, err6, err7); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -323,7 +324,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "index", map[string]any{"Title": title, "Waiting": cards, "Active": active, "Recent": recent, "ClosedOut": closedOut,
 		"Failed": failed, "Token": s.token, "Threshold": s.cfg().Threshold, "AutoPost": s.cfg().AutoPostSeverities(),
 		"Held": s.cfg().HeldSeverities(), "Msg": r.URL.Query().Get("msg"), "SpentToday": today.CostUSD,
-		"SpentWeek": week.CostUSD})
+		"SpentWeek": week.CostUSD, "HeldBack": heldBack, "HoldAt": s.cfg().HoldAt})
 }
 
 // waitingCard is a review waiting for you on the main page, with what it holds.
@@ -661,6 +662,10 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 		s.rereview(w, r, rev, a == "deep")
 		return
 	}
+	if r.FormValue("action") == "start" {
+		s.start(w, r, rev)
+		return
+	}
 	if rev.Status != store.AwaitingYou {
 		http.Redirect(w, r, back+"?msg=Already+decided.", http.StatusSeeOther)
 		return
@@ -850,6 +855,20 @@ func (s *server) tickedReminders(r *http.Request, rev *store.Review) []pipeline.
 	return out
 }
 
+// start queues a review that was held back while the plan was nearly used up. It runs as one you asked for, so the
+// plan's usage no longer holds it.
+func (s *server) start(w http.ResponseWriter, r *http.Request, rev *store.Review) {
+	back := localPath(r.FormValue("back"), fmt.Sprintf("/r/%d", rev.ID))
+	msg := "Started."
+	if rev.Status != store.Held {
+		msg = "It isn't held any more."
+	} else if _, _, err := s.requeue(rev, false); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	http.Redirect(w, r, back+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
+}
+
 // rereview queues the PR again at its latest commit, as a deep review if you asked for one. The review it replaces
 // stays as it is until the new one finishes, so nothing is lost if the re-review fails.
 func (s *server) rereview(w http.ResponseWriter, r *http.Request, rev *store.Review, deep bool) {
@@ -877,8 +896,11 @@ func (s *server) requeue(rev *store.Review, deep bool) (int64, bool, error) {
 		return latest.ID, false, nil
 	}
 	source, what := "manual", "re-review"
-	if rev.Status == store.Failed {
+	switch rev.Status {
+	case store.Failed:
 		source, what, deep = rev.Source, "retry", deep || rev.Deep
+	case store.Held:
+		what = "held review"
 	}
 	if deep {
 		what = "deep " + what
@@ -963,6 +985,8 @@ func StatusLabel(r store.Review) string {
 		return "⚠️ failed"
 	case store.Ignored:
 		return "💤 skipped"
+	case store.Held:
+		return "✋ held"
 	}
 	return r.Status
 }

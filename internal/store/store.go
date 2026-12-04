@@ -26,6 +26,7 @@ const (
 	Done        = "done"
 	Failed      = "failed"
 	Ignored     = "ignored"
+	Held        = "held" // requested while the plan was nearly used up: it waits for you to start it
 )
 
 // Finding statuses.
@@ -373,6 +374,15 @@ func (s *Store) ClaimNext() (*Review, error) {
 		return nil, err
 	}
 	return s.Get(id)
+}
+
+// HeldReviews returns the reviews held back while the plan was nearly used up, oldest first: the PRs you can start.
+// Only a PR's latest review counts, and ignored PRs and PRs since merged or closed are left out.
+func (s *Store) HeldReviews() ([]Review, error) {
+	return s.queryReviews(`WHERE status = ? AND id IN (SELECT max(id) FROM reviews GROUP BY repo, number)
+	  AND NOT EXISTS (SELECT 1 FROM ignored_prs i WHERE i.repo = reviews.repo AND i.number = reviews.number)
+	  AND NOT EXISTS (SELECT 1 FROM prs p WHERE p.repo = reviews.repo AND p.number = reviews.number AND p.state IN (?, ?))
+	  ORDER BY id`, Held, PRMerged, PRClosed)
 }
 
 // ResetRunning re-queues reviews that were interrupted (daemon restart).

@@ -29,6 +29,7 @@ var Defaults = map[string]string{
 	"ADDR":                  "127.0.0.1:12346",
 	"PARALLEL":              "2",
 	"AGENT_TIMEOUT_MINUTES": "20",
+	"HOLD_AT":               "70",
 	"SAVE_AT":               "75",
 	"MIN_AT":                "90",
 	"SKIP_DRAFTS":           "1",
@@ -57,6 +58,7 @@ func (c Config) Values() map[string]string {
 		"ADDR":                  c.WebAddr,
 		"PARALLEL":              strconv.Itoa(c.MaxParallel),
 		"AGENT_TIMEOUT_MINUTES": strconv.Itoa(int(c.AgentTimeout / time.Minute)),
+		"HOLD_AT":               strconv.Itoa(c.HoldAt),
 		"SAVE_AT":               strconv.Itoa(c.SaveAt),
 		"MIN_AT":                strconv.Itoa(c.MinAt),
 		"SKIP_DRAFTS":           flag(c.SkipDrafts),
@@ -132,7 +134,7 @@ func Check(name, value string) error {
 		return number(1, 8)
 	case "AGENT_TIMEOUT_MINUTES":
 		return number(1, 120)
-	case "SAVE_AT", "MIN_AT":
+	case "HOLD_AT", "SAVE_AT", "MIN_AT":
 		return number(0, 100)
 	case "MAX_AGE_DAYS":
 		return number(0, 365)

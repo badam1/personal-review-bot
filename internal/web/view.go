@@ -191,7 +191,7 @@ func reviewStep(stage string) int {
 // timeline sits where its latest review does.
 func home(r store.Review, retried bool) string {
 	switch r.Status {
-	case store.AwaitingYou, store.Queued, store.Running:
+	case store.AwaitingYou, store.Queued, store.Running, store.Held:
 		return "reviews"
 	case store.Failed:
 		if !retried {
@@ -324,6 +324,8 @@ func outcome(r store.Review) badge {
 		return badge{"Failed", "fail"}
 	case store.Ignored:
 		return badge{"Skipped", "skip"}
+	case store.Held:
+		return badge{"Held", "need"}
 	}
 	switch {
 	case strings.Contains(d, "superseded"):
