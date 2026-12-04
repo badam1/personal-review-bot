@@ -390,7 +390,8 @@
   .prpill.open { background: var(--green); } .prpill.draft { background: var(--s1); color: var(--text); }
   .prpill.merged { background: var(--mauve); } .prpill.closed { background: var(--red); }
   .closedout { display: flex; flex-direction: column; gap: 6px; padding: 12px 16px; border-radius: 10px; border: 1px dashed var(--s1); font-size: 14px; }
-  .closedout ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
+  .closedout > summary { cursor: pointer; }
+  .closedout ul { margin: 6px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 4px; }
   .closedout li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 
   /* The footer */
@@ -563,9 +564,9 @@
       </div>
       <div class="side">{{template "gh-pr" .URL}}<a class="btn primary" href="/r/{{.ID}}">Open review</a></div>
     </article>{{else}}<div class="empty">Nothing waiting for you.</div>{{end}}
-    {{with .ClosedOut}}<div class="closedout"><p class="sub">No longer waiting for you: merged or closed on GitHub before you decided.</p>
+    {{with .ClosedOut}}<details class="closedout"><summary class="sub">{{plural (len .) "review" "reviews"}} no longer waiting for you: merged or closed on GitHub before you decided</summary>
       <ul>{{range .}}<li>{{template "pr-icon" .PR}}<a href="/r/{{.ID}}">{{.Title}}</a>
-        <span class="sub"><span class="mono">{{repoName .Repo}}#{{.Number}}</span> · {{prTitle .PR}}</span></li>{{end}}</ul></div>{{end}}
+        <span class="sub"><span class="mono">{{repoName .Repo}}#{{.Number}}</span> · {{prTitle .PR}}</span></li>{{end}}</ul></details>{{end}}
   </section>
 
   <div data-running-all>{{if .Active}}<section class="sect" id="running" aria-labelledby="running-h">

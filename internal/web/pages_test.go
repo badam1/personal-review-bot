@@ -894,7 +894,7 @@ func TestReviewOfMergedPR(t *testing.T) {
 		t.Errorf("review is %s %q", r.Status, r.Decision)
 	}
 	_, page = s.get("/")
-	want(t, page, `No longer waiting for you: merged or closed on GitHub before you decided.`,
+	want(t, page, `<details class="closedout"><summary class="sub">1 review no longer waiting for you: merged or closed on GitHub before you decided</summary>`,
 		fmt.Sprintf(`<a href="/r/%d">PR 5</a>`, id), "by @lena", "Nothing waiting for you.")
 
 	// A review you ask for once it's merged, of the merged code, still waits for you when you open it.
