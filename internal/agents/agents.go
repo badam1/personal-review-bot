@@ -543,6 +543,7 @@ func run(ctx context.Context, dir, model, effort, prompt, schema string, timeout
 
 // runWith executes one run with the given tools and returns its structured output.
 func runWith(ctx context.Context, dir, model, effort, prompt, schema string, timeout time.Duration, tools []string) (json.RawMessage, Run, error) {
+	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	args := append([]string{"--model", model, "--json-schema", schema}, tools...)
@@ -554,7 +555,10 @@ func runWith(ctx context.Context, dir, model, effort, prompt, schema string, tim
 	}
 	res, u, err := claude(ctx, dir, prompt, append(args, modelArgs[model]...)...)
 	if err != nil {
-		if ctx.Err() != nil {
+		switch {
+		case parent.Err() != nil:
+			return nil, Run{Usage: u}, fmt.Errorf("claude (%s) stopped: %w", model, context.Cause(parent))
+		case ctx.Err() != nil:
 			return nil, Run{Usage: u}, fmt.Errorf("claude (%s) timed out after %s", model, timeout)
 		}
 		return nil, Run{Usage: u}, fmt.Errorf("claude (%s): %w", model, err)
