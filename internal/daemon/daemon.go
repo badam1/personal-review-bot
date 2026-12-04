@@ -264,7 +264,7 @@ func reviewReason(pr gh.PR, last *store.Review) string {
 	switch {
 	case last == nil:
 		return "auto"
-	case last.Status == store.Queued || last.Status == store.Running:
+	case last.Status == store.Queued || last.Status == store.Running || last.Status == store.Held:
 		return ""
 	case !pr.RequestedAt.IsZero() && pr.RequestedAt.After(last.CreatedAt):
 		return "re-request" // the author asked again, typically after answering or pushing fixes

@@ -100,7 +100,7 @@ var editable = []struct{ name, label string }{
 	{"ORG", "Organisations"}, {"SKIP_DRAFTS", "Skip draft PRs"}, {"MAX_AGE_DAYS", "Leave quiet PRs alone after"},
 	{"POLL_SECONDS", "Check GitHub every"}, {"PARALLEL", "Reviews at a time"}, {"AUTO_POST", "Post on its own"},
 	{"THRESHOLD", "Certainty needed"}, {"APPROVE_TEXT", "Approval message"}, {"WATERMARK", "Signature"},
-	{"SAVE_AT", "Cheaper models from"}, {"MIN_AT", "Cheapest from"}, {"AGENT_TIMEOUT_MINUTES", "Time limit per reviewer"},
+	{"HOLD_AT", "Hold requested reviews from"}, {"SAVE_AT", "Cheaper models from"}, {"MIN_AT", "Cheapest from"}, {"AGENT_TIMEOUT_MINUTES", "Time limit per reviewer"},
 	{"SHOW_LABELS", "PR labels to show"}, {"LABELS_TITLE", "Column heading"}, {"ADDR", "Address"}, {"UPDATE_CHECK", "Look for new releases"},
 }
 
@@ -108,7 +108,7 @@ var editable = []struct{ name, label string }{
 var shownDefault = map[string]string{
 	"ORG": "any org", "SKIP_DRAFTS": "on", "MAX_AGE_DAYS": "14 days", "POLL_SECONDS": "2 min", "PARALLEL": "2",
 	"AUTO_POST": "low and medium", "THRESHOLD": "80%", "APPROVE_TEXT": "LGTM :+1:", "WATERMARK": "🤖 personal-review-bot",
-	"SAVE_AT": "75%", "MIN_AT": "90%", "AGENT_TIMEOUT_MINUTES": "20 minutes", "SHOW_LABELS": "risk/, auto-risk/",
+	"HOLD_AT": "70%", "SAVE_AT": "75%", "MIN_AT": "90%", "AGENT_TIMEOUT_MINUTES": "20 minutes", "SHOW_LABELS": "risk/, auto-risk/",
 	"LABELS_TITLE": "named after the labels", "ADDR": "127.0.0.1:12346", "UPDATE_CHECK": "on", "UPDATE_REPO": "badam1/personal-review-bot",
 }
 

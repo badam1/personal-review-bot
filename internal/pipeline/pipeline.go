@@ -110,6 +110,12 @@ func Stop(id int64) bool {
 	return ok
 }
 
+// holds reports whether a review waits for you to start it: one the bot started by itself, while the plan's fuller
+// limit is at holdAt% or more. One you started always runs.
+func holds(source string, used float64, holdAt int) bool {
+	return source != "manual" && holdAt < 100 && used >= float64(holdAt)/100
+}
+
 // Current returns d with the settings as they are now. The Settings page can change them while the daemon runs, so
 // each review, poll and page starts from Current rather than from the settings it was started with.
 func (d Deps) Current() Deps {
@@ -204,6 +210,13 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 		plan = plan.Deep() // you asked for it: no usage savings
 	} else if u, ok := usageNow(ctx, d, stage); ok {
 		used, window := u.Peak(time.Now())
+		if holds(r.Source, used, d.Cfg.HoldAt) {
+			_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),
+				pr.Additions, pr.Deletions, pr.Files)
+			decision := fmt.Sprintf("held: your plan is at %.0f%% of its %s limit", used*100, window)
+			d.Log("%s: %s", tag, decision)
+			return d.Store.Finish(id, store.Held, decision, "", "")
+		}
 		plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
 		if plan.Saving != "" {
 			d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)

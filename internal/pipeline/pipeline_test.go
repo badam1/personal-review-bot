@@ -432,3 +432,21 @@ func TestStop(t *testing.T) {
 		t.Errorf("cause %v, want stopped by you", context.Cause(ctx))
 	}
 }
+
+// A review the bot started by itself waits for you once the plan's fuller limit reaches HOLD_AT; one you started
+// runs, and HOLD_AT 100 never holds.
+func TestHolds(t *testing.T) {
+	for _, c := range []struct {
+		source string
+		used   float64
+		holdAt int
+		want   bool
+	}{
+		{"auto", 0.69, 70, false}, {"auto", 0.70, 70, true}, {"re-request", 0.95, 70, true}, {"new commits", 0.8, 70, true},
+		{"manual", 0.95, 70, false}, {"auto", 1.0, 100, false}, {"auto", 0.1, 0, true},
+	} {
+		if got := holds(c.source, c.used, c.holdAt); got != c.want {
+			t.Errorf("holds(%s, %.2f, %d) = %v, want %v", c.source, c.used, c.holdAt, got, c.want)
+		}
+	}
+}
