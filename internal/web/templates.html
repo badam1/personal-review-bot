@@ -101,6 +101,7 @@
   .card.row .main { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
   .card.row .main .badges { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .badges .cost { min-width: 0; text-align: left; }
   .headrow > .btn { align-self: center; }
+  .headrow > .acts { align-self: center; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
   .card.row .side { flex: 1 1 auto; display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 8px; }
   .card.stack { display: flex; flex-direction: column; gap: 14px; }
   .card.failed { border-color: var(--s1); padding: 16px 20px; }
@@ -577,7 +578,8 @@
           <div class="meta"><a class="mono pr" href="{{timeline .Repo .Number}}" title="{{.Repo}}: every review of this PR">{{repoName .Repo}}#{{.Number}}</a>
             <span>by <b>@{{.Author}}</b></span>{{if .Deep}}<span class="tag deep">deep review</span>{{end}}{{with iteration .}}<span>{{.}}</span>{{end}}{{template "labels" .Labels}}{{if .CostUSD}}<span>{{money .CostUSD}} so far</span>{{end}}</div>
         </div>
-        {{template "gh-pr-small" .URL}}
+        <div class="acts">{{template "gh-pr-small" .URL}}<form method="post" action="/r/{{.ID}}"><input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="back" value="/">
+          <button class="btn small" name="action" value="stop" title="Stop this review: nothing more of it runs, and nothing is posted">Stop</button></form></div>
       </div>
       {{template "running-line" .}}
       {{template "steps" .}}
@@ -765,7 +767,9 @@
         {{if and (ne .R.Status "queued") (ne .R.Status "running") (not .Newer)}}<form method="post" action="/r/{{.R.ID}}"><input type="hidden" name="csrf" value="{{.Token}}">
           <div class="grid2">{{if eq .R.Status "failed"}}<button class="btn primary" name="action" value="rereview">{{template "i-retry"}}Retry</button>{{else}}<button class="btn" name="action" value="rereview" title="Review the PR again at its latest commit">{{template "i-retry"}}Re-review</button>{{end}}
             <button class="btn deep" name="action" value="deep" title="Review it again at its latest commit as if it were large: Opus reviewers and verifier, the design review and the follow-up check, without the usage savings">Deep review</button></div></form>
-        {{else if .Newer}}<p class="fine">A newer review of this PR exists.</p>{{else}}<p class="fine">It's being reviewed now.</p>{{end}}
+        {{else if .Newer}}<p class="fine">A newer review of this PR exists.</p>{{else}}<form method="post" action="/r/{{.R.ID}}"><input type="hidden" name="csrf" value="{{.Token}}">
+          <p class="fine">It's being reviewed now.</p>
+          <button class="btn" name="action" value="stop" title="Stop this review: nothing more of it runs, and nothing is posted">Stop review</button></form>{{end}}
       </div>{{end}}
 
       <dl class="card facts">

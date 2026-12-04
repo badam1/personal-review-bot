@@ -661,6 +661,10 @@ func (s *server) act(w http.ResponseWriter, r *http.Request) {
 		s.rereview(w, r, rev, a == "deep")
 		return
 	}
+	if r.FormValue("action") == "stop" {
+		s.stop(w, r, rev)
+		return
+	}
 	if rev.Status != store.AwaitingYou {
 		http.Redirect(w, r, back+"?msg=Already+decided.", http.StatusSeeOther)
 		return
@@ -848,6 +852,24 @@ func (s *server) tickedReminders(r *http.Request, rev *store.Review) []pipeline.
 		}
 	}
 	return out
+}
+
+// stop stops a review that is waiting in line or running: nothing more of it runs, and nothing is posted.
+func (s *server) stop(w http.ResponseWriter, r *http.Request, rev *store.Review) {
+	back := localPath(r.FormValue("back"), fmt.Sprintf("/r/%d", rev.ID))
+	msg := "Stopped."
+	switch queued, err := s.d.Store.StopQueued(rev.ID); {
+	case err != nil:
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	case queued:
+		s.d.Log("%s#%d: %s before it started", rev.Repo, rev.Number, store.StoppedByYou)
+	case pipeline.Stop(rev.ID):
+		msg = "Stopping: it ends within a few seconds."
+	default:
+		msg = "It isn't queued or running any more."
+	}
+	http.Redirect(w, r, back+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
 // rereview queues the PR again at its latest commit, as a deep review if you asked for one. The review it replaces
