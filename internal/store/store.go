@@ -592,6 +592,20 @@ const (
 	ClosedMidway     = "stopped: closed during the review"
 )
 
+// StoppedByYou is what a review says when you stopped it while it was queued or running.
+const StoppedByYou = "stopped by you"
+
+// StopQueued stops review id if it is still waiting in line, and says whether it was.
+func (s *Store) StopQueued(id int64) (bool, error) {
+	res, err := s.db.Exec(`UPDATE reviews SET status = ?, stage = '', decision = ?, finished_at = ? WHERE id = ? AND status = ?`,
+		Done, StoppedByYou, now(), id, Queued)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
 // What a review waiting for you says once its PR is merged or closed first.
 const (
 	MergedFirst = "merged before you decided"

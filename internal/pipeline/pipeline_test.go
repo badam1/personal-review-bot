@@ -419,3 +419,16 @@ func TestOverDecision(t *testing.T) {
 		}
 	}
 }
+
+// Stop stops the review running under that id, with the cause the review reads as stopped by you.
+func TestStop(t *testing.T) {
+	ctx, stop := context.WithCancelCause(context.Background())
+	stoppers.Store(int64(7), stop)
+	defer stoppers.Delete(int64(7))
+	if Stop(8) {
+		t.Error("stopped a review that isn't running")
+	}
+	if !Stop(7) || !errors.Is(context.Cause(ctx), errStopped) {
+		t.Errorf("cause %v, want stopped by you", context.Cause(ctx))
+	}
+}

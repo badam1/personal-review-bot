@@ -94,6 +94,22 @@ func overDecision(state string, midway bool) string {
 	return store.ClosedUnreviewed
 }
 
+// errStopped is the cause a review is stopped with when you stop it.
+var errStopped = errors.New("stopped by you")
+
+// stoppers holds how to stop each review running in this process, by its id.
+var stoppers sync.Map
+
+// Stop stops the running review id, as if it had been asked to stop by you, and says whether one was running here.
+// What it found so far is dropped and nothing is posted.
+func Stop(id int64) bool {
+	f, ok := stoppers.Load(id)
+	if ok {
+		f.(context.CancelCauseFunc)(errStopped)
+	}
+	return ok
+}
+
 // Current returns d with the settings as they are now. The Settings page can change them while the daemon runs, so
 // each review, poll and page starts from Current rather than from the settings it was started with.
 func (d Deps) Current() Deps {
@@ -112,26 +128,33 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 	}
 	ctx, stop := context.WithCancelCause(ctx)
 	defer stop(nil)
+	stoppers.Store(id, stop)
+	defer stoppers.Delete(id)
 	tag := fmt.Sprintf("%s#%d", r.Repo, r.Number)
 	stage := func(format string, args ...any) {
 		s := fmt.Sprintf(format, args...)
 		_ = d.Store.SetStage(id, s)
 		d.Log("%s: %s", tag, s)
 	}
-	finishOver := func(p store.PRStatus, midway bool) error {
-		_ = d.Store.SetPRStatus(r.Repo, r.Number, p)
-		decision := overDecision(p.State, midway)
+	skip := func(decision string) error {
 		d.Log("%s: %s", tag, decision)
 		return d.Store.Finish(id, store.Done, decision, "", "")
 	}
-	stopped := func() (store.PRStatus, bool) {
+	// stopped is what the review says if it was stopped: its PR was merged or closed while it ran, or you stopped it.
+	stopped := func() (string, bool) {
 		var over prOver
-		ok := errors.As(context.Cause(ctx), &over)
-		return over.status, ok
+		switch cause := context.Cause(ctx); {
+		case errors.As(cause, &over):
+			_ = d.Store.SetPRStatus(r.Repo, r.Number, over.status)
+			return overDecision(over.status.State, true), true
+		case errors.Is(cause, errStopped):
+			return store.StoppedByYou, true
+		}
+		return "", false
 	}
 	fail := func(e error) error {
-		if p, ok := stopped(); ok {
-			return finishOver(p, true)
+		if decision, ok := stopped(); ok {
+			return skip(decision)
 		}
 		d.Log("%s: failed: %v", tag, e)
 		return d.Store.Finish(id, store.Failed, "failed", "", e.Error())
@@ -157,7 +180,7 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 	status := PRStatus(pr)
 	_ = d.Store.SetPRStatus(r.Repo, r.Number, status)
 	if status.Over() && r.Source != "manual" {
-		return finishOver(status, false)
+		return skip(overDecision(status.State, false))
 	}
 	if !status.Over() {
 		go watchPR(ctx, prWatch, func() (store.PRStatus, error) {
@@ -346,8 +369,8 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 			cands = append(cands, agents.NewCandidate(fid, res.agent, f))
 		}
 	}
-	if p, ok := stopped(); ok {
-		return finishOver(p, true)
+	if decision, ok := stopped(); ok {
+		return skip(decision)
 	}
 	if len(failed) == len(plan.Agents) {
 		return fail(fmt.Errorf("all reviewers failed: %s", strings.Join(failed, "; ")))
@@ -365,8 +388,8 @@ func Run(ctx context.Context, d Deps, id int64) (err error) {
 	ver, run, err := kit.Verify(ctx, plan.VerifierModel, in, cands, strings.Join(accounts, "\n"), d.Cfg.AgentTimeout)
 	_ = d.Store.AddCost(id, run.Cost)
 	saveRun(d, id, agents.VerifierAgent, plan.VerifierModel, len(ver.Verdicts), run, err)
-	if p, ok := stopped(); ok {
-		return finishOver(p, true)
+	if decision, ok := stopped(); ok {
+		return skip(decision)
 	}
 	if err != nil {
 		d.Log("%s: verifier failed, its %d finding(s) go to the confirmation page unverified: %v", tag, len(cands), err)

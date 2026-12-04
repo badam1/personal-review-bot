@@ -335,7 +335,7 @@ func outcome(r store.Review) badge {
 	case strings.Contains(d, "skipped"), strings.Contains(d, "ignored"), d == store.MergedFirst, d == store.ClosedFirst,
 		d == store.MergedUnreviewed, d == store.ClosedUnreviewed:
 		return badge{"Skipped", "skip"}
-	case d == store.MergedMidway, d == store.ClosedMidway:
+	case d == store.MergedMidway, d == store.ClosedMidway, d == store.StoppedByYou:
 		return badge{"Stopped", "skip"}
 	}
 	return badge{"Done", "post"}
