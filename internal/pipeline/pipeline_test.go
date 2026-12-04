@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -357,6 +358,78 @@ func TestPostAuto(t *testing.T) {
 		if got, _ := st.Finding(f.ID); got.Status != store.AutoPosted || got.PostedURL != url {
 			t.Errorf("after the post %q is %s at %q", f.Title, got.Status, got.PostedURL)
 		}
+	}
+}
+
+// A running review is stopped once its PR is merged, not by a failed look at the PR, and the watch ends with the
+// review.
+func TestWatchPR(t *testing.T) {
+	answers := []struct {
+		p   store.PRStatus
+		err error
+	}{{store.PRStatus{State: store.PROpen}, nil}, {store.PRStatus{}, errors.New("502")},
+		{store.PRStatus{State: store.PRMerged, By: "dev"}, nil}}
+	calls := 0
+	ctx, stop := context.WithCancelCause(context.Background())
+	defer stop(nil)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		watchPR(ctx, time.Millisecond, func() (store.PRStatus, error) {
+			a := answers[min(calls, len(answers)-1)]
+			calls++
+			return a.p, a.err
+		}, stop)
+	}()
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watch never stopped the review")
+	}
+	var over prOver
+	if !errors.As(context.Cause(ctx), &over) || over.status.State != store.PRMerged || calls != 3 {
+		t.Errorf("cause %v after %d looks, want the PR merged after 3", context.Cause(ctx), calls)
+	}
+
+	ctx, stop = context.WithCancelCause(context.Background())
+	done = make(chan struct{})
+	go func() {
+		defer close(done)
+		watchPR(ctx, time.Hour, func() (store.PRStatus, error) { return store.PRStatus{}, nil }, stop)
+	}()
+	stop(nil)
+	select {
+	case <-done:
+	case <-time.After(5 * time.Second):
+		t.Fatal("the watch outlived its review")
+	}
+}
+
+func TestOverDecision(t *testing.T) {
+	for _, c := range []struct {
+		state  string
+		midway bool
+		want   string
+	}{
+		{store.PRMerged, false, store.MergedUnreviewed}, {store.PRMerged, true, store.MergedMidway},
+		{store.PRClosed, false, store.ClosedUnreviewed}, {store.PRClosed, true, store.ClosedMidway},
+	} {
+		if got := overDecision(c.state, c.midway); got != c.want {
+			t.Errorf("overDecision(%s, %v) = %q, want %q", c.state, c.midway, got, c.want)
+		}
+	}
+}
+
+// Stop stops the review running under that id, with the cause the review reads as stopped by you.
+func TestStop(t *testing.T) {
+	ctx, stop := context.WithCancelCause(context.Background())
+	stoppers.Store(int64(7), stop)
+	defer stoppers.Delete(int64(7))
+	if Stop(8) {
+		t.Error("stopped a review that isn't running")
+	}
+	if !Stop(7) || !errors.Is(context.Cause(ctx), errStopped) {
+		t.Errorf("cause %v, want stopped by you", context.Cause(ctx))
 	}
 }
 

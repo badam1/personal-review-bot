@@ -894,7 +894,7 @@ func TestReviewOfMergedPR(t *testing.T) {
 		t.Errorf("review is %s %q", r.Status, r.Decision)
 	}
 	_, page = s.get("/")
-	want(t, page, `No longer waiting for you: merged or closed on GitHub before you decided.`,
+	want(t, page, `<details class="closedout"><summary class="sub">1 review no longer waiting for you: merged or closed on GitHub before you decided</summary>`,
 		fmt.Sprintf(`<a href="/r/%d">PR 5</a>`, id), "by @lena", "Nothing waiting for you.")
 
 	// A review you ask for once it's merged, of the merged code, still waits for you when you open it.
@@ -906,6 +906,35 @@ func TestReviewOfMergedPR(t *testing.T) {
 	want(t, page, `<form id="decide"`)
 	if r, _ := s.st.Get(again); r.Status != store.AwaitingYou {
 		t.Errorf("a review started after the merge was closed out: %s %q", r.Status, r.Decision)
+	}
+}
+
+// A queued or running review can be stopped from the main page and its own page. A queued one never starts; one
+// not running in this process is reported as such, not marked stopped.
+func TestStopReview(t *testing.T) {
+	s := newSite(t)
+	running := s.review(50, store.Running, "")
+	queued, _ := s.st.Insert(&store.Review{Repo: "acme/infra", Number: 51, Title: "PR 51", Author: "dev", HeadSHA: "aaa",
+		Status: store.Queued})
+	_, page := s.get("/")
+	want(t, page, fmt.Sprintf(`<form method="post" action="/r/%d">`, running), fmt.Sprintf(`<form method="post" action="/r/%d">`, queued),
+		`<button class="btn small" name="action" value="stop"`)
+	_, page = s.get(fmt.Sprintf("/r/%d", running))
+	want(t, page, `name="action" value="stop"`, ">Stop review</button>")
+
+	rec := s.post(fmt.Sprintf("/r/%d", queued), url.Values{"action": {"stop"}, "back": {"/"}})
+	if loc := rec.Header().Get("Location"); loc != "/?msg=Stopped." {
+		t.Errorf("redirect = %q", loc)
+	}
+	if r, _ := s.st.Get(queued); r.Status != store.Done || r.Decision != store.StoppedByYou {
+		t.Errorf("queued review is %s %q", r.Status, r.Decision)
+	}
+	rec = s.post(fmt.Sprintf("/r/%d", running), url.Values{"action": {"stop"}})
+	if loc := rec.Header().Get("Location"); loc != fmt.Sprintf("/r/%d?msg=It+isn%%27t+queued+or+running+any+more.", running) {
+		t.Errorf("redirect = %q", loc)
+	}
+	if r, _ := s.st.Get(running); r.Status != store.Running {
+		t.Errorf("a review this process isn't running was marked %s", r.Status)
 	}
 }
 

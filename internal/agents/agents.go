@@ -388,6 +388,7 @@ func claude(ctx context.Context, dir, prompt string, args ...string) (*result, *
 	args = append(slices.Clone(baseArgs), args...)
 	cmd := exec.CommandContext(ctx, "claude", args...)
 	cmd.Dir = dir
+	cmd.WaitDelay = 10 * time.Second // a stopped run returns even if a command it started still holds its output
 	bin, err := commandDir()
 	if err != nil {
 		return nil, nil, fmt.Errorf("gh-read: %w", err)

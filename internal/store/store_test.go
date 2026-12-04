@@ -193,7 +193,8 @@ func TestOpenRenamesApproach(t *testing.T) {
 	}
 }
 
-// Failures lists a PR only while its latest review is a recent failure, and never an ignored PR or a dry run.
+// Failures lists a PR only while its latest review is a recent failure, and never an ignored PR, a PR merged or
+// closed since, or a dry run.
 func TestFailures(t *testing.T) {
 	s, err := Open(filepath.Join(t.TempDir(), "reviews.db"))
 	if err != nil {
@@ -221,13 +222,19 @@ func TestFailures(t *testing.T) {
 		time.Now().Add(-10*24*time.Hour).UTC().Format(time.RFC3339), old); err != nil {
 		t.Fatal(err)
 	}
+	add(6, Failed, false)
+	_ = s.SetPRStatus("o/r", 6, PRStatus{State: PRMerged, By: "dev", ChangedAt: time.Now()})
+	add(7, Failed, false)
+	_ = s.SetPRStatus("o/r", 7, PRStatus{State: PRClosed, ChangedAt: time.Now()})
+	open := add(8, Failed, false)
+	_ = s.SetPRStatus("o/r", 8, PRStatus{State: PROpen})
 
 	got, err := s.Failures(time.Now().Add(-7 * 24 * time.Hour))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].ID != failed {
-		t.Errorf("got %+v, want only review %d (o/r#1)", got, failed)
+	if len(got) != 2 || got[0].ID != open || got[1].ID != failed {
+		t.Errorf("got %+v, want reviews %d (o/r#8) and %d (o/r#1)", got, open, failed)
 	}
 }
 
