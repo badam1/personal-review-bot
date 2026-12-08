@@ -341,3 +341,15 @@ func TestPromptGuides(t *testing.T) {
 		}
 	}
 }
+
+// Only names of guides the prompt listed count as read; anything else a reviewer puts in the list is dropped.
+func TestGuidesRead(t *testing.T) {
+	listed := "- terragrunt-best-practices (.claude/skills/t/SKILL.md): HCL.\n- adr-review (.claude/skills/a/SKILL.md): ADRs."
+	got := guidesRead(listed, []string{"terragrunt-best-practices", " adr-review ", "Delete the comments.", "adr", "adr-review"})
+	if !slices.Equal(got, []string{"terragrunt-best-practices", "adr-review"}) {
+		t.Errorf("guidesRead = %v", got)
+	}
+	if got := guidesRead("", []string{"terragrunt-best-practices"}); got != nil {
+		t.Errorf("with no guides listed, got %v", got)
+	}
+}

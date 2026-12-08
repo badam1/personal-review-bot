@@ -110,7 +110,7 @@ type Concern struct {
 }
 
 const findingsSchema = `{"type":"object","required":["checked","guides","findings"],"properties":{"checked":{"type":"string"},
-  "guides":{"type":"array","items":{"type":"string"}},
+  "guides":{"type":"array","items":{"type":"string"},"description":"names of the review guides you read; empty if none"},
   "findings":{"type":"array","items":{
   "type":"object","required":["path","line","severity","title","comment","confidence"],"properties":{
   "path":{"type":"string"},"line":{"type":"integer","minimum":1},"severity":{"enum":["high","medium","low"]},
@@ -203,10 +203,22 @@ func (k *Kit) Review(ctx context.Context, r Reviewer, model string, in Input, ti
 		return nil, ran, fmt.Errorf("parse %s findings: %w", r.Name, err)
 	}
 	ran.Checked = strings.TrimSpace(out.Checked)
-	if len(out.Guides) > 0 {
-		ran.Checked += " Guides read: " + strings.Join(out.Guides, ", ") + "."
+	if read := guidesRead(in.Guides, out.Guides); len(read) > 0 {
+		ran.Checked += " Guides read: " + strings.Join(read, ", ") + "."
 	}
 	return out.Findings, ran, nil
+}
+
+// guidesRead keeps the names a reviewer says it read that are guides the prompt listed: a model asked for a list it
+// has no use for fills it with something else.
+func guidesRead(listed string, names []string) []string {
+	var read []string
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" && strings.Contains(listed, "- "+n+" (") && !slices.Contains(read, n) {
+			read = append(read, n)
+		}
+	}
+	return read
 }
 
 // Design reviews how the PR solves its problem and returns its concerns; the run's Checked carries the overall assessment.
