@@ -342,7 +342,8 @@ type Usage struct {
 	FiveHourResets time.Time `json:"five_hour_resets"`
 	Week           float64   `json:"week"`
 	WeekResets     time.Time `json:"week_resets"`
-	Seen           time.Time `json:"seen"` // when it was read
+	Credits        bool      `json:"credits"` // usage credits (extra usage) are on and not used up: runs go on past the limits
+	Seen           time.Time `json:"seen"`    // when it was read
 }
 
 // At is how full the two windows are at now; a window past its reset counts as empty.
@@ -440,6 +441,8 @@ func parseStream(out []byte, now time.Time) (*result, *Usage) {
 					Utilization float64 `json:"utilization"`
 					ResetsAt    int64   `json:"resetsAt"`
 				} `json:"unifiedWindows"`
+				OverageEnabled bool   `json:"overageEnabled"`
+				OverageStatus  string `json:"overageStatus"` // allowed, allowed_warning or rejected (used up or off)
 			} `json:"rate_limit_info"`
 		}
 		var raw json.RawMessage
@@ -460,7 +463,9 @@ func parseStream(out []byte, now time.Time) (*result, *Usage) {
 			if five.ResetsAt == 0 && week.ResetsAt == 0 {
 				continue // an API key, not a plan: no windows to fill
 			}
-			u = &Usage{FiveHour: five.Utilization, Week: week.Utilization, Seen: now,
+			credits := ev.RateLimit.OverageEnabled &&
+				(ev.RateLimit.OverageStatus == "allowed" || ev.RateLimit.OverageStatus == "allowed_warning")
+			u = &Usage{FiveHour: five.Utilization, Week: week.Utilization, Credits: credits, Seen: now,
 				FiveHourResets: time.Unix(five.ResetsAt, 0), WeekResets: time.Unix(week.ResetsAt, 0)}
 		}
 	}

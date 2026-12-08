@@ -2,6 +2,7 @@ package store
 
 import (
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -368,5 +369,55 @@ func TestHeldReviews(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].ID != first || got[1].ID != second {
 		t.Errorf("got %+v, want reviews %d and %d", got, first, second)
+	}
+}
+
+// Queued reviews run smallest PR first, the ones you asked for before any, and the oldest first among equals; the
+// page lists them in that order after the running ones.
+func TestQueueOrder(t *testing.T) {
+	s, err := Open(filepath.Join(t.TempDir(), "reviews.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	queue := func(number int, source string, lines int) int64 {
+		id, err := s.Insert(&Review{Repo: "acme/x", Number: number, Status: Queued, Source: source, Additions: lines,
+			Deletions: lines / 2, Files: 3})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	large := queue(1, "auto", 900)
+	small := queue(2, "new commits", 20)
+	medium := queue(3, "auto", 200)
+	smallToo := queue(4, "auto", 20)
+	mine := queue(5, "manual", 1500)
+
+	first, err := s.ClaimNext()
+	if err != nil || first.ID != mine {
+		t.Fatalf("first claimed = %+v, %v; want the one you asked for (%d)", first, err, mine)
+	}
+	if first.Additions != 1500 || first.Deletions != 750 || first.Files != 3 {
+		t.Errorf("the size given at queue time was lost: %+v", first)
+	}
+	active, err := s.Active()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []int64
+	for _, r := range active {
+		got = append(got, r.ID)
+	}
+	if want := []int64{mine, small, smallToo, medium, large}; !slices.Equal(got, want) {
+		t.Errorf("Active = %v, want %v", got, want)
+	}
+	for _, want := range []int64{small, smallToo, medium, large} {
+		if r, err := s.ClaimNext(); err != nil || r.ID != want {
+			t.Fatalf("claimed %+v, %v; want %d", r, err, want)
+		}
+	}
+	if r, err := s.ClaimNext(); r != nil || err != nil {
+		t.Errorf("an empty queue gave %+v, %v", r, err)
 	}
 }

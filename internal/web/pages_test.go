@@ -915,10 +915,10 @@ func TestStopReview(t *testing.T) {
 	s := newSite(t)
 	running := s.review(50, store.Running, "")
 	queued, _ := s.st.Insert(&store.Review{Repo: "acme/infra", Number: 51, Title: "PR 51", Author: "dev", HeadSHA: "aaa",
-		Status: store.Queued})
+		Status: store.Queued, Additions: 12, Deletions: 3})
 	_, page := s.get("/")
 	want(t, page, fmt.Sprintf(`<form method="post" action="/r/%d">`, running), fmt.Sprintf(`<form method="post" action="/r/%d">`, queued),
-		`<button class="btn small" name="action" value="stop"`)
+		`<button class="btn small" name="action" value="stop"`, `<span class="mono">+12 −3</span>`)
 	_, page = s.get(fmt.Sprintf("/r/%d", running))
 	want(t, page, `name="action" value="stop"`, ">Stop review</button>")
 
@@ -938,17 +938,19 @@ func TestStopReview(t *testing.T) {
 	}
 }
 
-// A review held back while the plan was nearly used up waits on the main page with what it would take, and Start
-// queues it as one you asked for, which the plan's usage no longer holds.
+// A review held back while automatic reviews are off waits on the main page with what it would take, and Start
+// queues it as one you asked for, which the switch doesn't hold.
 func TestHeldBack(t *testing.T) {
 	s := newSite(t)
-	s.srv.d.Cfg.HoldAt = 70
-	held := s.review(60, store.Held, "held: your plan is at 82% of its 5h limit")
+	held := s.review(60, store.Held, store.HeldOff)
 	_, page := s.get("/")
-	want(t, page, `<h2 id="held" class="h2">Held back <span class="count need">1</span></h2>`, "at 70% or more",
+	want(t, page, `<h2 id="held" class="h2">Held back <span class="count need">1</span></h2>`, "Automatic reviews are off in",
 		fmt.Sprintf(`<a class="ttl" href="/r/%d">PR 60</a>`, held), "+100 −20 in 2 files", `value="start">Start review</button>`)
+	s.srv.d.Cfg.AutoReview = true
+	_, page = s.get("/")
+	want(t, page, "Requested while automatic reviews were off.")
 	_, page = s.get(fmt.Sprintf("/r/%d", held))
-	want(t, page, "held: your plan is at 82% of its 5h limit", ">Start review</button>")
+	want(t, page, store.HeldOff, ">Start review</button>")
 
 	rec := s.post(fmt.Sprintf("/r/%d", held), url.Values{"action": {"start"}, "back": {"/"}})
 	if loc := rec.Header().Get("Location"); loc != "/?msg=Started." {

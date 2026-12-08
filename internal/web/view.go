@@ -24,13 +24,18 @@ type headerView struct {
 	Lead     *store.Review // the one the working pill names: the first running, else the first queued
 	Watching bool          // the daemon polled GitHub recently
 	Daemon   bool          // the daemon serves the page (not `personal-review-bot page` alone)
+	Manual   bool          // automatic reviews are off: requests wait for you to start them
 	LastPoll time.Time
 	Usage    *usageView
 	Version  versionView
 	Token    string
 }
 
-type usageView struct{ FiveHour, Week int } // percent of the plan's 5-hour and weekly limits
+// usageView is how full the plan's 5-hour and weekly limits are, in percent, and whether usage credits go on past them.
+type usageView struct {
+	FiveHour, Week int
+	Credits        bool
+}
 
 // versionView is the version button and its menu: up to date, a release to install, an update under way or just done.
 type versionView struct {
@@ -63,7 +68,7 @@ type badge struct {
 
 func (s *server) headerView() *headerView {
 	st := s.d.Store
-	h := &headerView{Daemon: s.updates != nil, Token: s.token}
+	h := &headerView{Daemon: s.updates != nil, Manual: !s.cfg().AutoReview, Token: s.token}
 	if active, err := st.Active(); err == nil {
 		h.Running = len(active)
 		for i := range active {
@@ -80,7 +85,7 @@ func (s *server) headerView() *headerView {
 	h.Watching = !h.LastPoll.IsZero() && time.Since(h.LastPoll) < 2*interval+30*time.Second
 	if u, ok := pipeline.LoadUsage(st); ok {
 		five, week := u.At(time.Now())
-		h.Usage = &usageView{FiveHour: int(five*100 + .5), Week: int(week*100 + .5)}
+		h.Usage = &usageView{FiveHour: int(five*100 + .5), Week: int(week*100 + .5), Credits: u.Credits}
 	}
 	h.Version = s.versionView()
 	return h
