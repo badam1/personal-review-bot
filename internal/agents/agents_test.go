@@ -17,7 +17,7 @@ func TestSchemasAreValidJSON(t *testing.T) {
 			t.Errorf("%s schema is not valid JSON", name)
 		}
 	}
-	if !strings.Contains(findingsSchema, `"required":["checked","findings"]`) {
+	if !strings.Contains(findingsSchema, `"required":["checked","guides","findings"]`) {
 		t.Error("reviewers must always say what they checked")
 	}
 }
@@ -115,6 +115,16 @@ func TestParseStream(t *testing.T) {
 	}
 	if u == nil || u.FiveHour != 0.17 || u.Week != 0.39 || !u.Seen.Equal(now) || u.WeekResets.Unix() != 1793790000 {
 		t.Fatalf("usage = %+v", u)
+	}
+	if u.Credits {
+		t.Errorf("credits on without the stream saying so: %+v", u)
+	}
+	for status, want := range map[string]bool{"allowed": true, "allowed_warning": true, "rejected": false} {
+		credits := `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","overageEnabled":true,"overageStatus":"` + status +
+			`","unifiedWindows":{"five_hour":{"utilization":0.01,"resetsAt":1793730600},"seven_day":{"utilization":0.94,"resetsAt":1793790000}}}}`
+		if _, u := parseStream([]byte(credits), now); u == nil || u.Credits != want || u.Week != 0.94 {
+			t.Errorf("overage %s: usage = %+v, want credits %v", status, u, want)
+		}
 	}
 	apiKey := `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}
 {"type":"result","subtype":"success"}`
@@ -310,5 +320,46 @@ func TestGitRead(t *testing.T) {
 	}
 	if _, err := os.Stat(written); !os.IsNotExist(err) {
 		t.Errorf("git-read --output wrote %s (err=%v)", written, err)
+	}
+}
+
+// With review guides on the base branch, reviewers and the verifier are told where to read them (the base, not the
+// checkout) and that a broken rule counts; without any, the prompts don't mention them.
+func TestPromptGuides(t *testing.T) {
+	render := func(name, guides string) string {
+		var b strings.Builder
+		in := Input{Repo: "o/r", Number: 1, Base: "main", Guides: guides}
+		if err := Builtin().prompts[name].Execute(&b, promptData{Input: in, Area: "infra", Focus: "rollout"}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	line := "- terragrunt-best-practices (.claude/skills/terragrunt-best-practices/SKILL.md): Terragrunt HCL conventions."
+	for name, wants := range map[string][]string{
+		"review": {line, "Start with these.", "git-read show origin/main:<path>", "check every changed file it", "Name the guide and the rule",
+			"[covers …] marks", "`guides`: the names of the review guides you read"},
+		"verify": {line, "git-read show origin/main:<path>", "judged by the guide, not by likelihood"},
+	} {
+		got := render(name, line)
+		for _, w := range wants {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s prompt is missing %q", name, w)
+			}
+		}
+		if none := render(name, ""); strings.Contains(none, "guide") {
+			t.Errorf("%s prompt mentions guides when the repo has none", name)
+		}
+	}
+}
+
+// Only names of guides the prompt listed count as read; anything else a reviewer puts in the list is dropped.
+func TestGuidesRead(t *testing.T) {
+	listed := "- terragrunt-best-practices (.claude/skills/t/SKILL.md): HCL.\n- adr-review (.claude/skills/a/SKILL.md): ADRs."
+	got := guidesRead(listed, []string{"terragrunt-best-practices", " adr-review ", "Delete the comments.", "adr", "adr-review"})
+	if !slices.Equal(got, []string{"terragrunt-best-practices", "adr-review"}) {
+		t.Errorf("guidesRead = %v", got)
+	}
+	if got := guidesRead("", []string{"terragrunt-best-practices"}); got != nil {
+		t.Errorf("with no guides listed, got %v", got)
 	}
 }

@@ -26,7 +26,7 @@ const (
 	Done        = "done"
 	Failed      = "failed"
 	Ignored     = "ignored"
-	Held        = "held" // requested while the plan was nearly used up: it waits for you to start it
+	Held        = "held" // requested while automatic reviews were off: it waits for you to start it
 )
 
 // Finding statuses.
@@ -329,9 +329,9 @@ func (s *Store) Insert(r *Review) (int64, error) {
 		deep = 1
 	}
 	res, err := s.db.Exec(`INSERT INTO reviews (repo, number, url, title, author, head_sha, status, source, dry_run,
-	  deep, decision, created_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Repo, r.Number, r.URL, r.Title, r.Author, r.HeadSHA, r.Status, r.Source, dry, deep, r.Decision, now(),
-		map[bool]string{true: now(), false: ""}[r.Status == Running])
+	  deep, decision, additions, deletions, files, created_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Repo, r.Number, r.URL, r.Title, r.Author, r.HeadSHA, r.Status, r.Source, dry, deep, r.Decision, r.Additions,
+		r.Deletions, r.Files, now(), map[bool]string{true: now(), false: ""}[r.Status == Running])
 	if err != nil {
 		return 0, err
 	}
@@ -362,11 +362,16 @@ func (s *Store) PreviousComplete(repo string, number int, before int64) (*Review
 	return r, err
 }
 
-// ClaimNext marks the oldest queued review as running and returns it (nil if the queue is empty).
+// queueOrder is the order queued reviews run in: the ones you asked for first, then the smallest PRs, which are quick
+// and cheap to review, then the oldest.
+const queueOrder = `source <> 'manual', additions + deletions, id`
+
+// ClaimNext marks the next queued review (see queueOrder) as running and returns it (nil if the queue is empty).
 func (s *Store) ClaimNext() (*Review, error) {
 	var id int64
 	err := s.db.QueryRow(`UPDATE reviews SET status = ?, started_at = ?, stage = 'starting'
-	  WHERE id = (SELECT id FROM reviews WHERE status = ? ORDER BY id LIMIT 1) RETURNING id`, Running, now(), Queued).Scan(&id)
+	  WHERE id = (SELECT id FROM reviews WHERE status = ? ORDER BY `+queueOrder+` LIMIT 1) RETURNING id`, Running, now(),
+		Queued).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -376,7 +381,7 @@ func (s *Store) ClaimNext() (*Review, error) {
 	return s.Get(id)
 }
 
-// HeldReviews returns the reviews held back while the plan was nearly used up, oldest first: the PRs you can start.
+// HeldReviews returns the reviews held back while automatic reviews were off, oldest first: the PRs you can start.
 // Only a PR's latest review counts, and ignored PRs and PRs since merged or closed are left out.
 func (s *Store) HeldReviews() ([]Review, error) {
 	return s.queryReviews(`WHERE status = ? AND id IN (SELECT max(id) FROM reviews GROUP BY repo, number)
@@ -451,8 +456,9 @@ func (s *Store) PRReviews(repo string, number int) ([]Review, error) {
 	return s.queryReviews(`WHERE repo = ? AND number = ? ORDER BY id DESC`, repo, number)
 }
 
+// Active returns the running reviews, then the queued ones in the order they will run.
 func (s *Store) Active() ([]Review, error) {
-	return s.queryReviews(`WHERE status IN (?, ?) ORDER BY id`, Queued, Running)
+	return s.queryReviews(`WHERE status IN (?, ?) ORDER BY status <> ?, `+queueOrder, Queued, Running, Running)
 }
 
 func (s *Store) AwaitingYou() ([]Review, error) {
@@ -605,6 +611,9 @@ const (
 
 // StoppedByYou is what a review says when you stopped it while it was queued or running.
 const StoppedByYou = "stopped by you"
+
+// HeldOff is what a review says when it waits for you because automatic reviews are off.
+const HeldOff = "held: automatic reviews are off"
 
 // StopQueued stops review id if it is still waiting in line, and says whether it was.
 func (s *Store) StopQueued(id int64) (bool, error) {

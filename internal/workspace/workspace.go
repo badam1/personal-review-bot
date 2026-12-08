@@ -6,20 +6,31 @@ package workspace
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 )
 
 type Workspace struct {
 	Dir     string
+	Guides  []Guide // the repo's review guides on the PR's base branch
 	repoDir string
+}
+
+// Guide is one of the repo's own review guides: a Claude Code skill in .claude/skills on the base branch.
+type Guide struct {
+	Name        string
+	Description string // what its SKILL.md says it is for
+	Path        string // its folder, e.g. .claude/skills/terragrunt-best-practices
 }
 
 var (
@@ -37,7 +48,9 @@ func repoLock(repo string) *sync.Mutex {
 	return locks[repo]
 }
 
-func Prepare(ctx context.Context, cacheDir, repo string, number int, sha string) (*Workspace, error) {
+// Prepare checks out the PR's head commit, and fetches its base branch to origin/<base> for the guides the repo keeps
+// there (see Workspace.Guides).
+func Prepare(ctx context.Context, cacheDir, repo string, number int, sha, base string) (*Workspace, error) {
 	repoDir := filepath.Join(cacheDir, "repos", repo)
 	dir := filepath.Join(cacheDir, "work", fmt.Sprintf("%s-%d-%.12s", strings.ReplaceAll(repo, "/", "-"), number, sha))
 
@@ -77,8 +90,75 @@ func Prepare(ctx context.Context, cacheDir, repo string, number int, sha string)
 	if err := git(ctx, repoDir, "-c", "core.symlinks=false", "worktree", "add", "--quiet", "--detach", dir, sha); err != nil {
 		return nil, err
 	}
-	return &Workspace{Dir: dir, repoDir: repoDir}, nil
+	ws := &Workspace{Dir: dir, repoDir: repoDir}
+	// The guides are read from the base branch, not the checkout: a PR mustn't change the rules it is reviewed by.
+	if base != "" && git(ctx, repoDir, "fetch", "--quiet", "--filter=blob:none", "origin",
+		"+refs/heads/"+base+":refs/remotes/origin/"+base) == nil {
+		ws.Guides = guides(ctx, repoDir, "refs/remotes/origin/"+base)
+	}
+	return ws, nil
 }
+
+// maxGuides keeps a repo with many skills from crowding the prompt.
+const maxGuides = 20
+
+// guides lists the skills in .claude/skills at ref, with the name and description their SKILL.md gives.
+func guides(ctx context.Context, repoDir, ref string) []Guide {
+	out, err := gitOutput(ctx, repoDir, "ls-tree", "-r", "--name-only", ref, "--", ".claude/skills/")
+	if err != nil {
+		return nil
+	}
+	var gs []Guide
+	for _, p := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		parts := strings.Split(p, "/")
+		if len(parts) != 4 || parts[3] != "SKILL.md" {
+			continue
+		}
+		text, err := gitOutput(ctx, repoDir, "show", ref+":"+p)
+		if err != nil {
+			continue
+		}
+		name, desc := skillMeta(string(text))
+		gs = append(gs, Guide{Name: cmp.Or(name, parts[2]), Description: desc, Path: path.Dir(p)})
+		if len(gs) == maxGuides {
+			break
+		}
+	}
+	return gs
+}
+
+// skillMeta reads name and description from a SKILL.md's front matter: plain, quoted or folded (>, |) values.
+func skillMeta(text string) (name, desc string) {
+	lines := strings.Split(strings.ReplaceAll(text, "\r\n", "\n"), "\n")
+	if len(lines) == 0 || strings.TrimSpace(lines[0]) != "---" {
+		return "", ""
+	}
+	values := map[string]string{}
+	for i := 1; i < len(lines) && strings.TrimSpace(lines[i]) != "---"; i++ {
+		key, value, ok := strings.Cut(lines[i], ":")
+		if !ok || strings.HasPrefix(key, " ") || strings.HasPrefix(key, "\t") {
+			continue
+		}
+		value = strings.TrimSpace(value)
+		if strings.HasPrefix(value, ">") || strings.HasPrefix(value, "|") {
+			var more []string
+			for i+1 < len(lines) && (strings.HasPrefix(lines[i+1], " ") || strings.HasPrefix(lines[i+1], "\t")) {
+				i++
+				more = append(more, strings.TrimSpace(lines[i]))
+			}
+			value = strings.Join(more, " ")
+		}
+		values[strings.TrimSpace(key)] = strings.Trim(value, `"'`)
+	}
+	desc = values["description"]
+	if utf8.RuneCountInString(desc) > maxDescription {
+		desc = string([]rune(desc)[:maxDescription]) + "…"
+	}
+	return values["name"], desc
+}
+
+// maxDescription is how much of a guide's description the prompts show.
+const maxDescription = 400
 
 func (w *Workspace) Cleanup() {
 	_ = git(context.Background(), w.repoDir, "worktree", "remove", "--force", w.Dir)
@@ -118,19 +198,24 @@ const sshCommand = "ssh -o BatchMode=yes -o ConnectTimeout=30 -o ServerAliveInte
 const gitTimeout = 15 * time.Minute
 
 func git(ctx context.Context, dir string, args ...string) error {
+	_, err := gitOutput(ctx, dir, args...)
+	return err
+}
+
+func gitOutput(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeoutCause(ctx, gitTimeout, fmt.Errorf("no answer in %v", gitTimeout))
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", slices.Concat(credentials, stalls, args)...)
 	cmd.Dir = dir
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_SSH_COMMAND="+sshCommand)
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	var stdout, stderr bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	cmd.WaitDelay = 2 * time.Second // a killed git can leave its ssh behind, still holding stderr
 	if err := cmd.Run(); err != nil {
 		if cause := context.Cause(ctx); cause != nil {
 			err = cause
 		}
-		return fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(stderr.String()))
+		return nil, fmt.Errorf("git %s: %v: %s", args[0], err, strings.TrimSpace(stderr.String()))
 	}
-	return nil
+	return stdout.Bytes(), nil
 }

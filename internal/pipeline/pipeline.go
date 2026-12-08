@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -121,10 +123,10 @@ func Stop(id int64) bool {
 	return ok
 }
 
-// holds reports whether a review waits for you to start it: one the bot started by itself, while the plan's fuller
-// limit is at holdAt% or more. One you started always runs.
-func holds(source string, used float64, holdAt int) bool {
-	return source != "manual" && holdAt < 100 && used >= float64(holdAt)/100
+// holds reports whether a review waits for you to start it: one the bot started by itself, while automatic reviews
+// are off. One you started always runs.
+func holds(source string, auto bool) bool {
+	return !auto && source != "manual"
 }
 
 // Current returns d with the settings as they are now. The Settings page can change them while the daemon runs, so
@@ -234,28 +236,33 @@ func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 	if err != nil {
 		return fail(fmt.Errorf("fetch files: %w", err))
 	}
-	diff, err := d.GH.Diff(r.Repo, r.Number)
-	if err != nil {
-		return fail(fmt.Errorf("fetch diff: %w", err))
-	}
 	plan := triage.Make(pr, files, kit.Reviewers)
 	if len(plan.Agents) == 0 {
 		return fail(errors.New("no reviewer runs on this PR: none is enabled for these files (see `personal-review-bot agents`)"))
+	}
+	if holds(r.Source, d.Cfg.AutoReview) {
+		_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),
+			pr.Additions, pr.Deletions, pr.Files)
+		d.Log("%s: %s", tag, store.HeldOff)
+		return d.Store.Finish(id, store.Held, store.HeldOff, "", "")
+	}
+	diff, err := d.GH.Diff(r.Repo, r.Number)
+	if err != nil {
+		return fail(fmt.Errorf("fetch diff: %w", err))
 	}
 	if r.Deep {
 		plan = plan.Deep() // you asked for it: no usage savings
 	} else if u, ok := usageNow(ctx, d, stage); ok {
 		used, window := u.Peak(time.Now())
-		if holds(r.Source, used, d.Cfg.HoldAt) {
-			_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),
-				pr.Additions, pr.Deletions, pr.Files)
-			decision := fmt.Sprintf("held: your plan is at %.0f%% of its %s limit", used*100, window)
-			d.Log("%s: %s", tag, decision)
-			return d.Store.Finish(id, store.Held, decision, "", "")
-		}
-		plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
-		if plan.Saving != "" {
-			d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)
+		if d.Cfg.UseCredits && u.Credits {
+			if used >= float64(d.Cfg.SaveAt)/100 {
+				plan.Reasons = append(plan.Reasons, fmt.Sprintf("usual models at %s %.0f%%: usage credits cover it", window, used*100))
+			}
+		} else {
+			plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
+			if plan.Saving != "" {
+				d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)
+			}
 		}
 	}
 	_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),
@@ -263,14 +270,17 @@ func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 	r.HeadSHA, r.Title, r.Author = pr.HeadSHA, pr.Title, pr.Author
 
 	stage("checking out %.7s", pr.HeadSHA)
-	ws, err := workspace.Prepare(ctx, d.Cfg.CacheDir, r.Repo, r.Number, pr.HeadSHA)
+	ws, err := workspace.Prepare(ctx, d.Cfg.CacheDir, r.Repo, r.Number, pr.HeadSHA, pr.BaseRef)
 	if err != nil {
 		return fail(err)
 	}
 	defer ws.Cleanup()
 	in := agents.Input{Repo: r.Repo, Number: r.Number, Title: pr.Title, Author: pr.Author, Body: pr.Body,
 		Base: pr.BaseRef, Head: pr.HeadRef, Diff: diff, Dir: ws.Dir, HeadSHA: pr.HeadSHA, Effort: plan.Effort,
-		Owner: d.GH.Login, Org: relatedOrg(d.Cfg.Orgs, r.Repo)}
+		Owner: d.GH.Login, Org: relatedOrg(d.Cfg.Orgs, r.Repo), Guides: formatGuides(ws.Guides, files)}
+	if len(ws.Guides) > 0 {
+		d.Log("%s: %d review guide(s) on %s", tag, len(ws.Guides), pr.BaseRef)
+	}
 	if prev, err := d.Store.PreviousComplete(r.Repo, r.Number, id); err == nil && prev != nil {
 		in.PrevSHA = prev.HeadSHA
 	}
@@ -855,6 +865,37 @@ var followupLabels = map[string]string{
 	store.FollowOpen:     "still open",
 	store.FollowMoot:     "no longer applies",
 	store.FollowDeclined: "the author declined",
+}
+
+// formatGuides lists the repo's review guides for the prompts, one per line: name, SKILL.md, what it is for and, when
+// its description names a folder or file this PR changes, the first such file.
+func formatGuides(gs []workspace.Guide, files []gh.File) string {
+	var b strings.Builder
+	for _, g := range gs {
+		fmt.Fprintf(&b, "- %s (%s/SKILL.md): %s", g.Name, g.Path, g.Description)
+		if f := covered(g.Description, files); f != "" {
+			fmt.Fprintf(&b, " [covers %s]", f)
+		}
+		b.WriteString("\n")
+	}
+	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// guideTarget is a folder (flux/, deploy/k8s/) or a file name (terragrunt.hcl) as a guide's description names it.
+var guideTarget = regexp.MustCompile(`[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*/|[A-Za-z0-9_-]+\.[A-Za-z0-9]+`)
+
+// covered returns the first changed file a guide's description names, by folder or by file name ("" = none).
+func covered(desc string, files []gh.File) string {
+	targets := guideTarget.FindAllString(desc, -1)
+	for _, f := range files {
+		for _, t := range targets {
+			folder := strings.HasSuffix(t, "/") && (strings.HasPrefix(f.Path, t) || strings.Contains(f.Path, "/"+t))
+			if folder || path.Base(f.Path) == t {
+				return f.Path
+			}
+		}
+	}
+	return ""
 }
 
 // formatPrior lists earlier findings on the PR and what became of them, for re-reviews. owner is who decides

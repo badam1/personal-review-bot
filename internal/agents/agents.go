@@ -65,6 +65,7 @@ type Input struct {
 	PrevSHA                                     string // the commit the last complete review covered ("" = first review)
 	Conversation                                string // comments, reviews and inline threads so far
 	Prior                                       string // earlier personal-review-bot findings on this PR and their fate
+	Guides                                      string // the repo's review guides on the base branch, one per line ("" = none)
 	Effort                                      string // how hard every run works ("" = the model's default)
 }
 
@@ -108,7 +109,8 @@ type Concern struct {
 	Confidence  int    `json:"confidence"`
 }
 
-const findingsSchema = `{"type":"object","required":["checked","findings"],"properties":{"checked":{"type":"string"},
+const findingsSchema = `{"type":"object","required":["checked","guides","findings"],"properties":{"checked":{"type":"string"},
+  "guides":{"type":"array","items":{"type":"string"},"description":"names of the review guides you read; empty if none"},
   "findings":{"type":"array","items":{
   "type":"object","required":["path","line","severity","title","comment","confidence"],"properties":{
   "path":{"type":"string"},"line":{"type":"integer","minimum":1},"severity":{"enum":["high","medium","low"]},
@@ -194,13 +196,29 @@ func (k *Kit) Review(ctx context.Context, r Reviewer, model string, in Input, ti
 	}
 	var out struct {
 		Checked  string
+		Guides   []string
 		Findings []Finding
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, ran, fmt.Errorf("parse %s findings: %w", r.Name, err)
 	}
 	ran.Checked = strings.TrimSpace(out.Checked)
+	if read := guidesRead(in.Guides, out.Guides); len(read) > 0 {
+		ran.Checked += " Guides read: " + strings.Join(read, ", ") + "."
+	}
 	return out.Findings, ran, nil
+}
+
+// guidesRead keeps the names a reviewer says it read that are guides the prompt listed: a model asked for a list it
+// has no use for fills it with something else.
+func guidesRead(listed string, names []string) []string {
+	var read []string
+	for _, n := range names {
+		if n = strings.TrimSpace(n); n != "" && strings.Contains(listed, "- "+n+" (") && !slices.Contains(read, n) {
+			read = append(read, n)
+		}
+	}
+	return read
 }
 
 // Design reviews how the PR solves its problem and returns its concerns; the run's Checked carries the overall assessment.
@@ -324,7 +342,8 @@ type Usage struct {
 	FiveHourResets time.Time `json:"five_hour_resets"`
 	Week           float64   `json:"week"`
 	WeekResets     time.Time `json:"week_resets"`
-	Seen           time.Time `json:"seen"` // when it was read
+	Credits        bool      `json:"credits"` // usage credits (extra usage) are on and not used up: runs go on past the limits
+	Seen           time.Time `json:"seen"`    // when it was read
 }
 
 // At is how full the two windows are at now; a window past its reset counts as empty.
@@ -422,6 +441,8 @@ func parseStream(out []byte, now time.Time) (*result, *Usage) {
 					Utilization float64 `json:"utilization"`
 					ResetsAt    int64   `json:"resetsAt"`
 				} `json:"unifiedWindows"`
+				OverageEnabled bool   `json:"overageEnabled"`
+				OverageStatus  string `json:"overageStatus"` // allowed, allowed_warning or rejected (used up or off)
 			} `json:"rate_limit_info"`
 		}
 		var raw json.RawMessage
@@ -442,7 +463,9 @@ func parseStream(out []byte, now time.Time) (*result, *Usage) {
 			if five.ResetsAt == 0 && week.ResetsAt == 0 {
 				continue // an API key, not a plan: no windows to fill
 			}
-			u = &Usage{FiveHour: five.Utilization, Week: week.Utilization, Seen: now,
+			credits := ev.RateLimit.OverageEnabled &&
+				(ev.RateLimit.OverageStatus == "allowed" || ev.RateLimit.OverageStatus == "allowed_warning")
+			u = &Usage{FiveHour: five.Utilization, Week: week.Utilization, Credits: credits, Seen: now,
 				FiveHourResets: time.Unix(five.ResetsAt, 0), WeekResets: time.Unix(week.ResetsAt, 0)}
 		}
 	}
