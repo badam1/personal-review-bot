@@ -10,7 +10,9 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -270,7 +272,7 @@ func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 	defer ws.Cleanup()
 	in := agents.Input{Repo: r.Repo, Number: r.Number, Title: pr.Title, Author: pr.Author, Body: pr.Body,
 		Base: pr.BaseRef, Head: pr.HeadRef, Diff: diff, Dir: ws.Dir, HeadSHA: pr.HeadSHA, Effort: plan.Effort,
-		Owner: d.GH.Login, Org: relatedOrg(d.Cfg.Orgs, r.Repo), Guides: formatGuides(ws.Guides)}
+		Owner: d.GH.Login, Org: relatedOrg(d.Cfg.Orgs, r.Repo), Guides: formatGuides(ws.Guides, files)}
 	if len(ws.Guides) > 0 {
 		d.Log("%s: %d review guide(s) on %s", tag, len(ws.Guides), pr.BaseRef)
 	}
@@ -860,13 +862,35 @@ var followupLabels = map[string]string{
 	store.FollowDeclined: "the author declined",
 }
 
-// formatGuides lists the repo's review guides for the prompts, one per line: name, SKILL.md and what it is for.
-func formatGuides(gs []workspace.Guide) string {
+// formatGuides lists the repo's review guides for the prompts, one per line: name, SKILL.md, what it is for and, when
+// its description names a folder or file this PR changes, the first such file.
+func formatGuides(gs []workspace.Guide, files []gh.File) string {
 	var b strings.Builder
 	for _, g := range gs {
-		fmt.Fprintf(&b, "- %s (%s/SKILL.md): %s\n", g.Name, g.Path, g.Description)
+		fmt.Fprintf(&b, "- %s (%s/SKILL.md): %s", g.Name, g.Path, g.Description)
+		if f := covered(g.Description, files); f != "" {
+			fmt.Fprintf(&b, " [covers %s]", f)
+		}
+		b.WriteString("\n")
 	}
 	return strings.TrimSuffix(b.String(), "\n")
+}
+
+// guideTarget is a folder (flux/, deploy/k8s/) or a file name (terragrunt.hcl) as a guide's description names it.
+var guideTarget = regexp.MustCompile(`[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*/|[A-Za-z0-9_-]+\.[A-Za-z0-9]+`)
+
+// covered returns the first changed file a guide's description names, by folder or by file name ("" = none).
+func covered(desc string, files []gh.File) string {
+	targets := guideTarget.FindAllString(desc, -1)
+	for _, f := range files {
+		for _, t := range targets {
+			folder := strings.HasSuffix(t, "/") && (strings.HasPrefix(f.Path, t) || strings.Contains(f.Path, "/"+t))
+			if folder || path.Base(f.Path) == t {
+				return f.Path
+			}
+		}
+	}
+	return ""
 }
 
 // formatPrior lists earlier findings on the PR and what became of them, for re-reviews. owner is who decides

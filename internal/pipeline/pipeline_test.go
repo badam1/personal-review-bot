@@ -15,6 +15,7 @@ import (
 	"github.com/badam1/personal-review-bot/internal/gh"
 	"github.com/badam1/personal-review-bot/internal/store"
 	"github.com/badam1/personal-review-bot/internal/triage"
+	"github.com/badam1/personal-review-bot/internal/workspace"
 )
 
 // A review where a reviewer failed is never summed up as clean, and always goes to the page.
@@ -460,5 +461,24 @@ func TestHolds(t *testing.T) {
 		if got := holds(c.source, c.used, c.holdAt); got != c.want {
 			t.Errorf("holds(%s, %.2f, %d) = %v, want %v", c.source, c.used, c.holdAt, got, c.want)
 		}
+	}
+}
+
+// A guide is marked as covering the PR when its description names a folder or a file name the PR changes.
+func TestFormatGuides(t *testing.T) {
+	gs := []workspace.Guide{
+		{Name: "terragrunt", Path: ".claude/skills/terragrunt", Description: "Use when reviewing any HCL under terragrunt/."},
+		{Name: "kustomize", Path: ".claude/skills/kustomize", Description: "Anything under flux/ or a kustomization.yaml."},
+		{Name: "alerts", Path: ".claude/skills/alerts", Description: "Alert rules, e.g. PrometheusRule objects."},
+	}
+	files := []gh.File{{Path: "terraform_modules/x/main.tf"}, {Path: "live/terragrunt/aws/terragrunt.hcl"}, {Path: "apps/base/kustomization.yaml"}}
+	want := "- terragrunt (.claude/skills/terragrunt/SKILL.md): Use when reviewing any HCL under terragrunt/. [covers live/terragrunt/aws/terragrunt.hcl]\n" +
+		"- kustomize (.claude/skills/kustomize/SKILL.md): Anything under flux/ or a kustomization.yaml. [covers apps/base/kustomization.yaml]\n" +
+		"- alerts (.claude/skills/alerts/SKILL.md): Alert rules, e.g. PrometheusRule objects."
+	if got := formatGuides(gs, files); got != want {
+		t.Errorf("formatGuides =\n%s\nwant\n%s", got, want)
+	}
+	if got := formatGuides(nil, files); got != "" {
+		t.Errorf("no guides gave %q", got)
 	}
 }

@@ -109,7 +109,8 @@ type Concern struct {
 	Confidence  int    `json:"confidence"`
 }
 
-const findingsSchema = `{"type":"object","required":["checked","findings"],"properties":{"checked":{"type":"string"},
+const findingsSchema = `{"type":"object","required":["checked","guides","findings"],"properties":{"checked":{"type":"string"},
+  "guides":{"type":"array","items":{"type":"string"}},
   "findings":{"type":"array","items":{
   "type":"object","required":["path","line","severity","title","comment","confidence"],"properties":{
   "path":{"type":"string"},"line":{"type":"integer","minimum":1},"severity":{"enum":["high","medium","low"]},
@@ -195,12 +196,16 @@ func (k *Kit) Review(ctx context.Context, r Reviewer, model string, in Input, ti
 	}
 	var out struct {
 		Checked  string
+		Guides   []string
 		Findings []Finding
 	}
 	if err := json.Unmarshal(raw, &out); err != nil {
 		return nil, ran, fmt.Errorf("parse %s findings: %w", r.Name, err)
 	}
 	ran.Checked = strings.TrimSpace(out.Checked)
+	if len(out.Guides) > 0 {
+		ran.Checked += " Guides read: " + strings.Join(out.Guides, ", ") + "."
+	}
 	return out.Findings, ran, nil
 }
 
