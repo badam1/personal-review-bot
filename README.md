@@ -111,6 +111,7 @@ variable wins over the file, and the page shows that setting locked. After editi
 | `WATERMARK` | `🤖 personal-review-bot`: ends every comment the bot posts, followed by its certainty |
 | `SHOW_LABELS` | `risk/,auto-risk/`: PR labels to show, by prefix, in a column of the lists and on a review, coloured by the level they end in (`/high`, `/medium`, `/low`) |
 | `LABELS_TITLE` | empty: that column's heading, named after the labels (`risk/` and `auto-risk/` make it Risk) |
+| `USE_CREDITS` | `1`: while usage credits (extra usage) are on and have room, reviews keep the usual models however full the plan is; `0` saves as the plan fills either way |
 | `SAVE_AT` | `75`: % of the plan's 5-hour or weekly limit from which reviews use cheaper models |
 | `MIN_AT` | `90`: % from which they use the cheapest, without the design review |
 | `POLL_SECONDS` | `120`: how often to look for review requests |

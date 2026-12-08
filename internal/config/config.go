@@ -26,6 +26,7 @@ type Config struct {
 	MaxParallel  int           // reviews running at the same time
 	AgentTimeout time.Duration // per Claude run
 	AutoReview   bool          // review new requests on its own; off: they wait on the page until you start them
+	UseCredits   bool          // while usage credits have room, reviews keep the usual models however full the plan is
 	SaveAt       int           // % of the Claude plan's 5-hour or weekly limit from which reviews use cheaper models
 	MinAt        int           // % from which they use the cheapest, at low effort, without the design review
 	SkipDrafts   bool
@@ -64,6 +65,7 @@ func LoadFrom(dir string) Config {
 		MaxParallel:  s.int("PARALLEL"),
 		AgentTimeout: time.Duration(s.int("AGENT_TIMEOUT_MINUTES")) * time.Minute,
 		AutoReview:   s.str("AUTO_REVIEW", Defaults["AUTO_REVIEW"]) == "1",
+		UseCredits:   s.str("USE_CREDITS", Defaults["USE_CREDITS"]) == "1",
 		SaveAt:       s.int("SAVE_AT"),
 		MinAt:        s.int("MIN_AT"),
 		SkipDrafts:   s.str("SKIP_DRAFTS", Defaults["SKIP_DRAFTS"]) == "1",

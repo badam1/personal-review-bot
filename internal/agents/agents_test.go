@@ -116,6 +116,16 @@ func TestParseStream(t *testing.T) {
 	if u == nil || u.FiveHour != 0.17 || u.Week != 0.39 || !u.Seen.Equal(now) || u.WeekResets.Unix() != 1793790000 {
 		t.Fatalf("usage = %+v", u)
 	}
+	if u.Credits {
+		t.Errorf("credits on without the stream saying so: %+v", u)
+	}
+	for status, want := range map[string]bool{"allowed": true, "allowed_warning": true, "rejected": false} {
+		credits := `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed_warning","overageEnabled":true,"overageStatus":"` + status +
+			`","unifiedWindows":{"five_hour":{"utilization":0.01,"resetsAt":1793730600},"seven_day":{"utilization":0.94,"resetsAt":1793790000}}}}`
+		if _, u := parseStream([]byte(credits), now); u == nil || u.Credits != want || u.Week != 0.94 {
+			t.Errorf("overage %s: usage = %+v, want credits %v", status, u, want)
+		}
+	}
 	apiKey := `{"type":"rate_limit_event","rate_limit_info":{"status":"allowed"}}
 {"type":"result","subtype":"success"}`
 	if _, u := parseStream([]byte(apiKey), now); u != nil {

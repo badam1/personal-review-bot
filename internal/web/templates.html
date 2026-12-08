@@ -453,7 +453,8 @@
     {{if and .Daemon .Manual}}<a class="chip" href="/settings#reviewing" title="New requests wait on the main page until you start them"><span class="dot"></span><b>Automatic reviews off</b></a>{{end}}
     {{with .Usage}}<span class="chip sub" title="Claude plan usage"><span>Plan</span>
       <span class="usage">5h <span class="meter"><span style="width: {{.FiveHour}}%"></span></span> <b>{{.FiveHour}}%</b></span>
-      <span class="usage">week <span class="meter"><span style="width: {{.Week}}%"></span></span> <b>{{.Week}}%</b></span></span>{{end}}
+      <span class="usage">week <span class="meter"><span style="width: {{.Week}}%"></span></span> <b>{{.Week}}%</b></span>
+      {{if .Credits}}<span class="usage" title="Usage credits are on: Claude goes on past the plan's limits">+ credits</span>{{end}}</span>{{end}}
     {{template "version" .}}{{end}}
     <a class="chip setpill" href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{template "i-gear"}}Settings</a>
   </div>
@@ -1067,11 +1068,17 @@
 
   <section class="set" id="cost" aria-labelledby="h-cost">
     <div class="hd"><h2 id="h-cost">Cost and limits</h2>
-      <p class="desc">Reviews run on your Claude plan. As it fills, they switch to cheaper models so they don't use up what you need yourself.</p></div>
+      <p class="desc">Reviews run on your Claude plan. As it fills, they switch to cheaper models so they don't use up what you need yourself, unless usage credits cover it.</p></div>
     {{with .Zones}}<div class="zones" data-zones>
       <div class="zbar"><span class="z1" style="width: {{.Usual}}%"></span><span class="z2" style="width: {{.Cheaper}}%"></span><span class="z3" style="width: {{.Cheapest}}%"></span>
         {{if ge $.Usage 0}}<span class="now" style="left: {{$.Mark}}%" title="Now: {{$.Usage}}% of the fuller limit"></span>{{end}}</div>
       <div class="zlabels" style="grid-template-columns: {{.Usual}}% {{.Cheaper}}% {{.Cheapest}}%"><span>Usual models{{if ge $.Usage 0}} · now {{$.Usage}}%{{end}}</span><span>Cheaper</span><span>Cheapest</span></div>
+      {{if $.Covered}}<p class="fine">Usage credits are on, so reviews keep the usual models for now.</p>{{end}}
+    </div>{{end}}
+    {{with index .F "USE_CREDITS"}}<div class="srow" data-row data-label="Use usage credits">
+      <div class="what"><span class="slabel"><span id="l-USE_CREDITS">Use usage credits</span>{{template "changed" .}}</span>
+        <p class="desc">Usage credits (extra usage) let Claude go on past the plan's limits. On: while they have room, reviews keep the usual models however full the plan is; the lines below apply once they run out. Off: the lines below apply either way.{{if eq $.Credits "on"}} Now: on, with room.{{else if eq $.Credits "off"}} Now: off or used up.{{end}}</p></div>
+      <div class="ctl">{{template "switch" .}}{{template "set-note" .}}</div>
     </div>{{end}}
     {{with index .F "SAVE_AT"}}<div class="srow" data-row data-label="Cheaper models from" data-unit="%">
       <div class="what"><span class="slabel"><label for="s-SAVE_AT">Cheaper models from</label>{{template "changed" .}}</span>
