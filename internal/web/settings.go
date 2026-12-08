@@ -282,10 +282,8 @@ func newReviewerRow(dir string, r agents.Reviewer, enabled bool) reviewerRow {
 
 // reviewerOrder puts the built-in reviewers first, in their usual order, then yours.
 func reviewerOrder(r reviewerRow) int {
-	for i, name := range []string{"logic", "security", "integration", "infra"} {
-		if r.Name == name {
-			return i
-		}
+	if i := slices.Index(agents.BuiltinNames(), r.Name); i >= 0 {
+		return i
 	}
 	return 100
 }

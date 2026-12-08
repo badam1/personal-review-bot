@@ -55,10 +55,13 @@ var builtinPrompts embed.FS
 var Prompts = []string{"review", "verify", "design", "followup", "summary"}
 
 var (
-	builtinOrder = []string{"logic", "security", "integration", "infra"}
+	builtinOrder = []string{"logic", "security", "integration", "infra", "comments"}
 	reserved     = []string{DesignAgent, FollowupAgent, VerifierAgent, SummaryAgent} // the pipeline's own runs
 	validName    = regexp.MustCompile(`^[a-z0-9][a-z0-9-]*$`)
 )
+
+// BuiltinNames are the built-in reviewers, in their usual order.
+func BuiltinNames() []string { return slices.Clone(builtinOrder) }
 
 // Builtin is the kit with nothing changed.
 func Builtin() *Kit {

@@ -33,7 +33,7 @@ func TestBuiltinKit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(k.Reviewers); !slices.Equal(got, []string{"logic", "security", "integration", "infra"}) {
+	if got := names(k.Reviewers); !slices.Equal(got, []string{"logic", "security", "integration", "infra", "comments"}) {
 		t.Errorf("reviewers = %v", got)
 	}
 	logic, _ := k.Reviewer("logic")
@@ -76,7 +76,7 @@ Resources that cost more than they need to.
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := names(k.Reviewers); !slices.Equal(got, []string{"logic", "security", "infra", "terraform-cost"}) {
+	if got := names(k.Reviewers); !slices.Equal(got, []string{"logic", "security", "infra", "comments", "terraform-cost"}) {
 		t.Errorf("reviewers = %v", got)
 	}
 	if got := names(k.Disabled); !slices.Equal(got, []string{"integration"}) {
@@ -142,7 +142,7 @@ func TestExport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(wrote) != 9 || slices.Contains(wrote, filepath.Join(dir, "prompts/review.md")) {
+	if len(wrote) != 10 || slices.Contains(wrote, filepath.Join(dir, "prompts/review.md")) {
 		t.Errorf("wrote %v; want everything but the existing prompts/review.md", wrote)
 	}
 	if again, _ := Export(dir); len(again) != 0 {
