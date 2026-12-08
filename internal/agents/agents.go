@@ -65,6 +65,7 @@ type Input struct {
 	PrevSHA                                     string // the commit the last complete review covered ("" = first review)
 	Conversation                                string // comments, reviews and inline threads so far
 	Prior                                       string // earlier personal-review-bot findings on this PR and their fate
+	Guides                                      string // the repo's review guides on the base branch, one per line ("" = none)
 	Effort                                      string // how hard every run works ("" = the model's default)
 }
 

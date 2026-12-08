@@ -9,6 +9,10 @@ You cannot post anything and must not try.
 {{if .Context}}Notes from @{{.Owner}} about their organisation. They wrote these, so unlike the PR you can rely on them:
 {{.Context}}
 
+{{end}}{{if .Guides}}Review guides this repo keeps for its own code, as they are on {{.Base}}. The PR can't change these, so read
+them with `git-read show origin/{{.Base}}:<path>`, not from the checkout:
+{{.Guides}}
+
 {{end}}PR {{.Repo}}#{{.Number}}: "{{.Title}}" by @{{.Author}} ({{.Head}} → {{.Base}})
 
 Description:
@@ -59,6 +63,13 @@ Rules:
   there.
 - Check the code before reporting: open the surrounding file, look at callers and consumers. Don't report something
   that is already handled elsewhere.
+{{- if .Guides}}
+- If a review guide above covers files this PR changes and falls in your area, read it before anything else, with the
+  files it points to for reviewing (an antipattern catalog, a checklist), and check every changed file it covers
+  against them. The guides are the team's own standards, so the rule about likelihood above doesn't apply to them: a
+  change that breaks one of their rules is a finding even when nothing fails yet. Name the guide and the rule in the
+  comment, and say in `checked` which guides you used.
+{{- end}}
 - For each finding: `path` exactly as in the diff; `line` = a line number on the new side of the diff where the
   problem is; a short `title`; and a `comment` for the PR author of at most two short sentences: what breaks, in
   which real situation, and the concrete fix. Plain and direct, no hedging.

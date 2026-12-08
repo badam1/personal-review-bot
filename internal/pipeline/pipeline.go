@@ -263,14 +263,17 @@ func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 	r.HeadSHA, r.Title, r.Author = pr.HeadSHA, pr.Title, pr.Author
 
 	stage("checking out %.7s", pr.HeadSHA)
-	ws, err := workspace.Prepare(ctx, d.Cfg.CacheDir, r.Repo, r.Number, pr.HeadSHA)
+	ws, err := workspace.Prepare(ctx, d.Cfg.CacheDir, r.Repo, r.Number, pr.HeadSHA, pr.BaseRef)
 	if err != nil {
 		return fail(err)
 	}
 	defer ws.Cleanup()
 	in := agents.Input{Repo: r.Repo, Number: r.Number, Title: pr.Title, Author: pr.Author, Body: pr.Body,
 		Base: pr.BaseRef, Head: pr.HeadRef, Diff: diff, Dir: ws.Dir, HeadSHA: pr.HeadSHA, Effort: plan.Effort,
-		Owner: d.GH.Login, Org: relatedOrg(d.Cfg.Orgs, r.Repo)}
+		Owner: d.GH.Login, Org: relatedOrg(d.Cfg.Orgs, r.Repo), Guides: formatGuides(ws.Guides)}
+	if len(ws.Guides) > 0 {
+		d.Log("%s: %d review guide(s) on %s", tag, len(ws.Guides), pr.BaseRef)
+	}
 	if prev, err := d.Store.PreviousComplete(r.Repo, r.Number, id); err == nil && prev != nil {
 		in.PrevSHA = prev.HeadSHA
 	}
@@ -855,6 +858,15 @@ var followupLabels = map[string]string{
 	store.FollowOpen:     "still open",
 	store.FollowMoot:     "no longer applies",
 	store.FollowDeclined: "the author declined",
+}
+
+// formatGuides lists the repo's review guides for the prompts, one per line: name, SKILL.md and what it is for.
+func formatGuides(gs []workspace.Guide) string {
+	var b strings.Builder
+	for _, g := range gs {
+		fmt.Fprintf(&b, "- %s (%s/SKILL.md): %s\n", g.Name, g.Path, g.Description)
+	}
+	return strings.TrimSuffix(b.String(), "\n")
 }
 
 // formatPrior lists earlier findings on the PR and what became of them, for re-reviews. owner is who decides

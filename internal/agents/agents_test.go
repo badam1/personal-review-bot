@@ -312,3 +312,31 @@ func TestGitRead(t *testing.T) {
 		t.Errorf("git-read --output wrote %s (err=%v)", written, err)
 	}
 }
+
+// With review guides on the base branch, reviewers and the verifier are told where to read them (the base, not the
+// checkout) and that a broken rule counts; without any, the prompts don't mention them.
+func TestPromptGuides(t *testing.T) {
+	render := func(name, guides string) string {
+		var b strings.Builder
+		in := Input{Repo: "o/r", Number: 1, Base: "main", Guides: guides}
+		if err := Builtin().prompts[name].Execute(&b, promptData{Input: in, Area: "infra", Focus: "rollout"}); err != nil {
+			t.Fatal(err)
+		}
+		return b.String()
+	}
+	line := "- terragrunt-best-practices (.claude/skills/terragrunt-best-practices/SKILL.md): Terragrunt HCL conventions."
+	for name, wants := range map[string][]string{
+		"review": {line, "git-read show origin/main:<path>", "check every changed file it covers", "Name the guide and the rule"},
+		"verify": {line, "git-read show origin/main:<path>", "judged by the guide, not by likelihood"},
+	} {
+		got := render(name, line)
+		for _, w := range wants {
+			if !strings.Contains(got, w) {
+				t.Errorf("%s prompt is missing %q", name, w)
+			}
+		}
+		if none := render(name, ""); strings.Contains(none, "guide") {
+			t.Errorf("%s prompt mentions guides when the repo has none", name)
+		}
+	}
+}

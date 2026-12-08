@@ -3,7 +3,9 @@ package workspace
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -43,7 +45,7 @@ func TestPrepareTightensAnExistingCache(t *testing.T) {
 	// The clone fails (no such repository), which is fine: the modes are set before that is attempted.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	_, _ = Prepare(ctx, cache, "acme/api", 1, "deadbeef")
+	_, _ = Prepare(ctx, cache, "acme/api", 1, "deadbeef", "main")
 
 	for _, d := range []string{cache, repos} {
 		fi, err := os.Stat(d)
@@ -89,5 +91,55 @@ func TestGitGivesUp(t *testing.T) {
 	}
 	if took := time.Since(start); took > 15*time.Second {
 		t.Errorf("gave up after %v: waited on the child", took)
+	}
+}
+
+// The guides are the skills directly under .claude/skills, named and described by their SKILL.md's front matter,
+// as they are at the ref given, not in the checkout.
+func TestGuides(t *testing.T) {
+	dir := t.TempDir()
+	files := map[string]string{
+		".claude/skills/kustomize/SKILL.md": "---\nname: kustomize-best-practices\ndescription: \"Kustomize conventions. Use when reviewing flux/.\"\n---\n# Kustomize\n",
+		".claude/skills/alerts/SKILL.md":    "---\nname: alert-best-practices\ndescription: >\n  Alert rules.\n  Use when reviewing alerts.\nallowed-tools: Read\n---\n",
+		".claude/skills/bare/SKILL.md":      "# no front matter\n",
+		".claude/skills/notes/README.md":    "not a skill\n",
+		".claude/skills/a/b/SKILL.md":       "---\nname: too-deep\n---\n",
+	}
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = dir
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@example.com", "GIT_COMMITTER_NAME=t",
+			"GIT_COMMITTER_EMAIL=t@example.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v: %s", args, err, out)
+		}
+	}
+	run("init", "--quiet", "-b", "main")
+	for p, text := range files {
+		if err := os.MkdirAll(filepath.Join(dir, filepath.Dir(p)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, p), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	run("add", ".")
+	run("commit", "--quiet", "-m", "skills")
+	if err := os.WriteFile(filepath.Join(dir, ".claude/skills/kustomize/SKILL.md"), []byte("---\nname: changed\n---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	got := guides(context.Background(), dir, "main")
+	want := []Guide{
+		{"alert-best-practices", "Alert rules. Use when reviewing alerts.", ".claude/skills/alerts"},
+		{"bare", "", ".claude/skills/bare"},
+		{"kustomize-best-practices", "Kustomize conventions. Use when reviewing flux/.", ".claude/skills/kustomize"},
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("guides =\n%+v\nwant\n%+v", got, want)
+	}
+	if got := guides(context.Background(), dir, "no-such-branch"); got != nil {
+		t.Errorf("a missing base gave %+v", got)
 	}
 }
