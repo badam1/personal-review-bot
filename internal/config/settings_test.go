@@ -105,7 +105,7 @@ func TestSaveCreates(t *testing.T) {
 
 func TestCheck(t *testing.T) {
 	ok := map[string]string{"ORG": "acme-corp", "POLL_SECONDS": "300", "THRESHOLD": "85", "AUTO_POST": "low,high",
-		"APPROVE_TEXT": "", "WATERMARK": "🤖 bot", "ADDR": "127.0.0.1:8080", "PARALLEL": "4", "HOLD_AT": "70", "SAVE_AT": "0",
+		"APPROVE_TEXT": "", "WATERMARK": "🤖 bot", "ADDR": "127.0.0.1:8080", "PARALLEL": "4", "AUTO_REVIEW": "0", "SAVE_AT": "0",
 		"MIN_AT": "100", "MAX_AGE_DAYS": "0", "SKIP_DRAFTS": "0", "UPDATE_CHECK": "1", "SHOW_LABELS": "risk/, size/",
 		"AGENT_TIMEOUT_MINUTES": "30"}
 	for name, v := range ok {
@@ -115,7 +115,7 @@ func TestCheck(t *testing.T) {
 	}
 	bad := [][2]string{{"ORG", "acme/x"}, {"ORG", "-acme"}, {"POLL_SECONDS", "5"}, {"THRESHOLD", "101"},
 		{"AUTO_POST", "low,urgent"}, {"WATERMARK", " "}, {"WATERMARK", "<b>bot</b>"}, {"ADDR", "0.0.0.0:12346"},
-		{"ADDR", "127.0.0.1:80"}, {"ADDR", "localhost"}, {"PARALLEL", "0"}, {"HOLD_AT", "101"}, {"SKIP_DRAFTS", "yes"},
+		{"ADDR", "127.0.0.1:80"}, {"ADDR", "localhost"}, {"PARALLEL", "0"}, {"AUTO_REVIEW", "off"}, {"HOLD_AT", "70"}, {"SKIP_DRAFTS", "yes"},
 		{"APPROVE_TEXT", "a\nb"}, {"APPROVE_TEXT", strings.Repeat("a", 201)}, {"UPDATE_REPO", "me/fork"},
 		{"STATE_DIR", "/tmp"}}
 	for _, b := range bad {

@@ -24,6 +24,7 @@ type headerView struct {
 	Lead     *store.Review // the one the working pill names: the first running, else the first queued
 	Watching bool          // the daemon polled GitHub recently
 	Daemon   bool          // the daemon serves the page (not `personal-review-bot page` alone)
+	Manual   bool          // automatic reviews are off: requests wait for you to start them
 	LastPoll time.Time
 	Usage    *usageView
 	Version  versionView
@@ -63,7 +64,7 @@ type badge struct {
 
 func (s *server) headerView() *headerView {
 	st := s.d.Store
-	h := &headerView{Daemon: s.updates != nil, Token: s.token}
+	h := &headerView{Daemon: s.updates != nil, Manual: !s.cfg().AutoReview, Token: s.token}
 	if active, err := st.Active(); err == nil {
 		h.Running = len(active)
 		for i := range active {

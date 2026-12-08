@@ -111,7 +111,7 @@ func TestProfileMovedToSettings(t *testing.T) {
 func TestSaveSettings(t *testing.T) {
 	s, dir := newSettingsSite(t)
 	form := url.Values{"ORG": {"acme"}, "THRESHOLD": {"85"}, "POLL_SECONDS": {"300"}, "SKIP_DRAFTS": {"0"},
-		"AUTO_POST": {"", "low"}, "WATERMARK": {"🤖 acme bot"}, "APPROVE_TEXT": {"LGTM :+1:"}, "PARALLEL": {"2"},
+		"AUTO_REVIEW": {"0"}, "AUTO_POST": {"", "low"}, "WATERMARK": {"🤖 acme bot"}, "APPROVE_TEXT": {"LGTM :+1:"}, "PARALLEL": {"2"},
 		"SHOW_LABELS": {"risk/, size/"}, "UPDATE_CHECK": {"0", "1"}, "CONTEXT": {"ADRs live in acme/adr.\r\n"},
 		"reviewer": {"logic", "security"}, "on": {"logic"}}
 	rec := s.post("/settings", form)
@@ -122,8 +122,8 @@ func TestSaveSettings(t *testing.T) {
 		t.Errorf("redirected to %q", loc)
 	}
 	env := fileText(t, filepath.Join(dir, "config.env"))
-	for _, line := range []string{"ORG=acme\n", "THRESHOLD=85\n", "POLL_SECONDS=300\n", "SKIP_DRAFTS=0\n", "AUTO_POST=low\n",
-		"WATERMARK=\"🤖 acme bot\"\n", "SHOW_LABELS=risk/,size/\n"} {
+	for _, line := range []string{"ORG=acme\n", "THRESHOLD=85\n", "POLL_SECONDS=300\n", "SKIP_DRAFTS=0\n", "AUTO_REVIEW=0\n",
+		"AUTO_POST=low\n", "WATERMARK=\"🤖 acme bot\"\n", "SHOW_LABELS=risk/,size/\n"} {
 		if !strings.Contains(env, line) {
 			t.Errorf("config.env is missing %q:\n%s", line, env)
 		}
@@ -134,7 +134,7 @@ func TestSaveSettings(t *testing.T) {
 		}
 	}
 	cfg := s.srv.cfg()
-	if strings.Join(cfg.Orgs, ",") != "acme" || cfg.Threshold != 85 || cfg.PollInterval != 5*time.Minute || cfg.SkipDrafts ||
+	if strings.Join(cfg.Orgs, ",") != "acme" || cfg.Threshold != 85 || cfg.PollInterval != 5*time.Minute || cfg.SkipDrafts || cfg.AutoReview ||
 		strings.Join(cfg.AutoPost, ",") != "low" || cfg.Watermark != "🤖 acme bot" {
 		t.Errorf("the running config: %+v", cfg)
 	}
