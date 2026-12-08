@@ -324,7 +324,7 @@ func (s *server) index(w http.ResponseWriter, r *http.Request) {
 	s.render(w, "index", map[string]any{"Title": title, "Waiting": cards, "Active": active, "Recent": recent, "ClosedOut": closedOut,
 		"Failed": failed, "Token": s.token, "Threshold": s.cfg().Threshold, "AutoPost": s.cfg().AutoPostSeverities(),
 		"Held": s.cfg().HeldSeverities(), "Msg": r.URL.Query().Get("msg"), "SpentToday": today.CostUSD,
-		"SpentWeek": week.CostUSD, "HeldBack": heldBack, "HoldAt": s.cfg().HoldAt})
+		"SpentWeek": week.CostUSD, "HeldBack": heldBack, "AutoReview": s.cfg().AutoReview})
 }
 
 // waitingCard is a review waiting for you on the main page, with what it holds.
@@ -878,8 +878,8 @@ func (s *server) stop(w http.ResponseWriter, r *http.Request, rev *store.Review)
 	http.Redirect(w, r, back+"?msg="+url.QueryEscape(msg), http.StatusSeeOther)
 }
 
-// start queues a review that was held back while the plan was nearly used up. It runs as one you asked for, so the
-// plan's usage no longer holds it.
+// start queues a review that was held back while automatic reviews were off. It runs as one you asked for, so the
+// switch no longer holds it.
 func (s *server) start(w http.ResponseWriter, r *http.Request, rev *store.Review) {
 	back := localPath(r.FormValue("back"), fmt.Sprintf("/r/%d", rev.ID))
 	msg := "Started."

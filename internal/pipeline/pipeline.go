@@ -121,10 +121,10 @@ func Stop(id int64) bool {
 	return ok
 }
 
-// holds reports whether a review waits for you to start it: one the bot started by itself, while the plan's fuller
-// limit is at holdAt% or more. One you started always runs.
-func holds(source string, used float64, holdAt int) bool {
-	return source != "manual" && holdAt < 100 && used >= float64(holdAt)/100
+// holds reports whether a review waits for you to start it: one the bot started by itself, while automatic reviews
+// are off. One you started always runs.
+func holds(source string, auto bool) bool {
+	return !auto && source != "manual"
 }
 
 // Current returns d with the settings as they are now. The Settings page can change them while the daemon runs, so
@@ -234,28 +234,33 @@ func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 	if err != nil {
 		return fail(fmt.Errorf("fetch files: %w", err))
 	}
-	diff, err := d.GH.Diff(r.Repo, r.Number)
-	if err != nil {
-		return fail(fmt.Errorf("fetch diff: %w", err))
-	}
 	plan := triage.Make(pr, files, kit.Reviewers)
 	if len(plan.Agents) == 0 {
 		return fail(errors.New("no reviewer runs on this PR: none is enabled for these files (see `personal-review-bot agents`)"))
+	}
+	if holds(r.Source, d.Cfg.AutoReview) {
+		_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),
+			pr.Additions, pr.Deletions, pr.Files)
+		d.Log("%s: %s", tag, store.HeldOff)
+		return d.Store.Finish(id, store.Held, store.HeldOff, "", "")
+	}
+	diff, err := d.GH.Diff(r.Repo, r.Number)
+	if err != nil {
+		return fail(fmt.Errorf("fetch diff: %w", err))
 	}
 	if r.Deep {
 		plan = plan.Deep() // you asked for it: no usage savings
 	} else if u, ok := usageNow(ctx, d, stage); ok {
 		used, window := u.Peak(time.Now())
-		if holds(r.Source, used, d.Cfg.HoldAt) {
-			_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),
-				pr.Additions, pr.Deletions, pr.Files)
-			decision := fmt.Sprintf("held: your plan is at %.0f%% of its %s limit", used*100, window)
-			d.Log("%s: %s", tag, decision)
-			return d.Store.Finish(id, store.Held, decision, "", "")
-		}
-		plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
-		if plan.Saving != "" {
-			d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)
+		if d.Cfg.UseCredits && u.Credits {
+			if used >= float64(d.Cfg.SaveAt)/100 {
+				plan.Reasons = append(plan.Reasons, fmt.Sprintf("usual models at %s %.0f%%: usage credits cover it", window, used*100))
+			}
+		} else {
+			plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
+			if plan.Saving != "" {
+				d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)
+			}
 		}
 	}
 	_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),

@@ -450,9 +450,11 @@
     {{if .Daemon}}{{if .Watching}}<span class="chip"><span class="dot watching"></span><b>Watching</b><span class="sub">checked {{ago .LastPoll}}</span></span>
     {{else}}<span class="chip"><span class="dot bad"></span><b>Not watching</b><span class="sub">{{if .LastPoll.IsZero}}no check yet{{else}}last check {{ago .LastPoll}}{{end}}</span></span>{{end}}
     {{else}}<span class="chip" title="Started with personal-review-bot page: no polling, no reviews, no updates"><span class="dot"></span><b>Page only</b></span>{{end}}
+    {{if and .Daemon .Manual}}<a class="chip" href="/settings#reviewing" title="New requests wait on the main page until you start them"><span class="dot"></span><b>Automatic reviews off</b></a>{{end}}
     {{with .Usage}}<span class="chip sub" title="Claude plan usage"><span>Plan</span>
       <span class="usage">5h <span class="meter"><span style="width: {{.FiveHour}}%"></span></span> <b>{{.FiveHour}}%</b></span>
-      <span class="usage">week <span class="meter"><span style="width: {{.Week}}%"></span></span> <b>{{.Week}}%</b></span></span>{{end}}
+      <span class="usage">week <span class="meter"><span style="width: {{.Week}}%"></span></span> <b>{{.Week}}%</b></span>
+      {{if .Credits}}<span class="usage" title="Usage credits are on: Claude goes on past the plan's limits">+ credits</span>{{end}}</span>{{end}}
     {{template "version" .}}{{end}}
     <a class="chip setpill" href="/settings"{{if eq .Nav "settings"}} aria-current="page"{{end}}>{{template "i-gear"}}Settings</a>
   </div>
@@ -589,7 +591,7 @@
 
   {{if .HeldBack}}<section class="sect" aria-labelledby="held">
     <h2 id="held" class="h2">Held back <span class="count need">{{len .HeldBack}}</span></h2>
-    <p class="fine">Requested while your Claude plan was at {{.HoldAt}}% or more of its limit, so they wait for you. Start the ones worth what is left.</p>
+    <p class="fine">{{if .AutoReview}}Requested while automatic reviews were off. Start the ones you still want.{{else}}Automatic reviews are off in <a href="/settings#reviewing">Settings</a>, so requests wait here. Start the ones worth your plan.{{end}}</p>
     {{range .HeldBack}}<article class="card row">
       <div class="main">
         <a class="ttl" href="/r/{{.ID}}">{{.Title}}</a>
@@ -996,6 +998,11 @@
   <section class="set" id="reviewing" aria-labelledby="h-reviewing">
     <div class="hd"><h2 id="h-reviewing">What it reviews</h2>
       <p class="desc">Only PRs where your review is asked for directly, never through a team.</p></div>
+    {{with index .F "AUTO_REVIEW"}}<div class="srow" data-row data-label="Review on its own">
+      <div class="what"><span class="slabel"><span id="l-AUTO_REVIEW">Review on its own</span>{{template "changed" .}}</span>
+        <p class="desc">Off: new requests wait on the main page, with their size and labels, until you start them, so you choose what your plan goes to. Reviews you ask for always run.</p></div>
+      <div class="ctl">{{template "switch" .}}{{template "set-note" .}}</div>
+    </div>{{end}}
     {{with index .F "ORG"}}<div class="srow" data-row data-label="Organisations">
       <div class="what"><span class="slabel"><label for="s-ORG">Organisations</label>{{template "changed" .}}</span>
         <p class="desc">Review requests from other organisations are left alone. Separate several with commas.
@@ -1061,16 +1068,17 @@
 
   <section class="set" id="cost" aria-labelledby="h-cost">
     <div class="hd"><h2 id="h-cost">Cost and limits</h2>
-      <p class="desc">Reviews run on your Claude plan. As it fills, they switch to cheaper models so they don't use up what you need yourself.</p></div>
+      <p class="desc">Reviews run on your Claude plan. As it fills, they switch to cheaper models so they don't use up what you need yourself, unless usage credits cover it.</p></div>
     {{with .Zones}}<div class="zones" data-zones>
       <div class="zbar"><span class="z1" style="width: {{.Usual}}%"></span><span class="z2" style="width: {{.Cheaper}}%"></span><span class="z3" style="width: {{.Cheapest}}%"></span>
         {{if ge $.Usage 0}}<span class="now" style="left: {{$.Mark}}%" title="Now: {{$.Usage}}% of the fuller limit"></span>{{end}}</div>
       <div class="zlabels" style="grid-template-columns: {{.Usual}}% {{.Cheaper}}% {{.Cheapest}}%"><span>Usual models{{if ge $.Usage 0}} · now {{$.Usage}}%{{end}}</span><span>Cheaper</span><span>Cheapest</span></div>
+      {{if $.Covered}}<p class="fine">Usage credits are on, so reviews keep the usual models for now.</p>{{end}}
     </div>{{end}}
-    {{with index .F "HOLD_AT"}}<div class="srow" data-row data-label="Hold requested reviews from" data-unit="%">
-      <div class="what"><span class="slabel"><label for="s-HOLD_AT">Hold requested reviews from</label>{{template "changed" .}}</span>
-        <p class="desc">Of the same limit: a requested review waits on the main page until you start it, so you choose what the rest of the plan goes to. 100 never holds one.</p></div>
-      <div class="ctl">{{template "number" (num . 0 100 "% used")}}{{template "set-note" .}}</div>
+    {{with index .F "USE_CREDITS"}}<div class="srow" data-row data-label="Use usage credits">
+      <div class="what"><span class="slabel"><span id="l-USE_CREDITS">Use usage credits</span>{{template "changed" .}}</span>
+        <p class="desc">Usage credits (extra usage) let Claude go on past the plan's limits. On: while they have room, reviews keep the usual models however full the plan is; the lines below apply once they run out. Off: the lines below apply either way.{{if eq $.Credits "on"}} Now: on, with room.{{else if eq $.Credits "off"}} Now: off or used up.{{end}}</p></div>
+      <div class="ctl">{{template "switch" .}}{{template "set-note" .}}</div>
     </div>{{end}}
     {{with index .F "SAVE_AT"}}<div class="srow" data-row data-label="Cheaper models from" data-unit="%">
       <div class="what"><span class="slabel"><label for="s-SAVE_AT">Cheaper models from</label>{{template "changed" .}}</span>

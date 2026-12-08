@@ -22,6 +22,7 @@ import (
 // writes them. The directories aren't here: their defaults depend on the home directory.
 var Defaults = map[string]string{
 	"ORG":                   "",
+	"AUTO_REVIEW":           "1",
 	"POLL_SECONDS":          "120",
 	"THRESHOLD":             "80",
 	"AUTO_POST":             "low,medium",
@@ -29,7 +30,7 @@ var Defaults = map[string]string{
 	"ADDR":                  "127.0.0.1:12346",
 	"PARALLEL":              "2",
 	"AGENT_TIMEOUT_MINUTES": "20",
-	"HOLD_AT":               "70",
+	"USE_CREDITS":           "1",
 	"SAVE_AT":               "75",
 	"MIN_AT":                "90",
 	"SKIP_DRAFTS":           "1",
@@ -51,6 +52,7 @@ func (c Config) Values() map[string]string {
 	}
 	return map[string]string{
 		"ORG":                   strings.Join(c.Orgs, ","),
+		"AUTO_REVIEW":           flag(c.AutoReview),
 		"POLL_SECONDS":          strconv.Itoa(int(c.PollInterval / time.Second)),
 		"THRESHOLD":             strconv.Itoa(c.Threshold),
 		"AUTO_POST":             strings.Join(c.AutoPost, ","),
@@ -58,7 +60,7 @@ func (c Config) Values() map[string]string {
 		"ADDR":                  c.WebAddr,
 		"PARALLEL":              strconv.Itoa(c.MaxParallel),
 		"AGENT_TIMEOUT_MINUTES": strconv.Itoa(int(c.AgentTimeout / time.Minute)),
-		"HOLD_AT":               strconv.Itoa(c.HoldAt),
+		"USE_CREDITS":           flag(c.UseCredits),
 		"SAVE_AT":               strconv.Itoa(c.SaveAt),
 		"MIN_AT":                strconv.Itoa(c.MinAt),
 		"SKIP_DRAFTS":           flag(c.SkipDrafts),
@@ -134,11 +136,11 @@ func Check(name, value string) error {
 		return number(1, 8)
 	case "AGENT_TIMEOUT_MINUTES":
 		return number(1, 120)
-	case "HOLD_AT", "SAVE_AT", "MIN_AT":
+	case "SAVE_AT", "MIN_AT":
 		return number(0, 100)
 	case "MAX_AGE_DAYS":
 		return number(0, 365)
-	case "SKIP_DRAFTS", "UPDATE_CHECK":
+	case "AUTO_REVIEW", "SKIP_DRAFTS", "UPDATE_CHECK", "USE_CREDITS":
 		if !slices.Contains(onOff, value) {
 			return errors.New("must be 1 or 0")
 		}
