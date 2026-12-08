@@ -326,7 +326,8 @@ func TestPromptGuides(t *testing.T) {
 	}
 	line := "- terragrunt-best-practices (.claude/skills/terragrunt-best-practices/SKILL.md): Terragrunt HCL conventions."
 	for name, wants := range map[string][]string{
-		"review": {line, "git-read show origin/main:<path>", "check every changed file it covers", "Name the guide and the rule"},
+		"review": {line, "Start with these.", "git-read show origin/main:<path>", "check every changed file it", "Name the guide and the rule",
+			"name the guides you read"},
 		"verify": {line, "git-read show origin/main:<path>", "judged by the guide, not by likelihood"},
 	} {
 		got := render(name, line)
