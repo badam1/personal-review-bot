@@ -329,9 +329,9 @@ func (s *Store) Insert(r *Review) (int64, error) {
 		deep = 1
 	}
 	res, err := s.db.Exec(`INSERT INTO reviews (repo, number, url, title, author, head_sha, status, source, dry_run,
-	  deep, decision, created_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.Repo, r.Number, r.URL, r.Title, r.Author, r.HeadSHA, r.Status, r.Source, dry, deep, r.Decision, now(),
-		map[bool]string{true: now(), false: ""}[r.Status == Running])
+	  deep, decision, additions, deletions, files, created_at, started_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		r.Repo, r.Number, r.URL, r.Title, r.Author, r.HeadSHA, r.Status, r.Source, dry, deep, r.Decision, r.Additions,
+		r.Deletions, r.Files, now(), map[bool]string{true: now(), false: ""}[r.Status == Running])
 	if err != nil {
 		return 0, err
 	}
@@ -362,11 +362,16 @@ func (s *Store) PreviousComplete(repo string, number int, before int64) (*Review
 	return r, err
 }
 
-// ClaimNext marks the oldest queued review as running and returns it (nil if the queue is empty).
+// queueOrder is the order queued reviews run in: the ones you asked for first, then the smallest PRs, which are quick
+// and cheap to review, then the oldest.
+const queueOrder = `source <> 'manual', additions + deletions, id`
+
+// ClaimNext marks the next queued review (see queueOrder) as running and returns it (nil if the queue is empty).
 func (s *Store) ClaimNext() (*Review, error) {
 	var id int64
 	err := s.db.QueryRow(`UPDATE reviews SET status = ?, started_at = ?, stage = 'starting'
-	  WHERE id = (SELECT id FROM reviews WHERE status = ? ORDER BY id LIMIT 1) RETURNING id`, Running, now(), Queued).Scan(&id)
+	  WHERE id = (SELECT id FROM reviews WHERE status = ? ORDER BY `+queueOrder+` LIMIT 1) RETURNING id`, Running, now(),
+		Queued).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -451,8 +456,9 @@ func (s *Store) PRReviews(repo string, number int) ([]Review, error) {
 	return s.queryReviews(`WHERE repo = ? AND number = ? ORDER BY id DESC`, repo, number)
 }
 
+// Active returns the running reviews, then the queued ones in the order they will run.
 func (s *Store) Active() ([]Review, error) {
-	return s.queryReviews(`WHERE status IN (?, ?) ORDER BY id`, Queued, Running)
+	return s.queryReviews(`WHERE status IN (?, ?) ORDER BY status <> ?, `+queueOrder, Queued, Running, Running)
 }
 
 func (s *Store) AwaitingYou() ([]Review, error) {
