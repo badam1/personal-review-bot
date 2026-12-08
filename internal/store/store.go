@@ -26,7 +26,7 @@ const (
 	Done        = "done"
 	Failed      = "failed"
 	Ignored     = "ignored"
-	Held        = "held" // requested while the plan was nearly used up: it waits for you to start it
+	Held        = "held" // requested while automatic reviews were off: it waits for you to start it
 )
 
 // Finding statuses.
@@ -376,7 +376,7 @@ func (s *Store) ClaimNext() (*Review, error) {
 	return s.Get(id)
 }
 
-// HeldReviews returns the reviews held back while the plan was nearly used up, oldest first: the PRs you can start.
+// HeldReviews returns the reviews held back while automatic reviews were off, oldest first: the PRs you can start.
 // Only a PR's latest review counts, and ignored PRs and PRs since merged or closed are left out.
 func (s *Store) HeldReviews() ([]Review, error) {
 	return s.queryReviews(`WHERE status = ? AND id IN (SELECT max(id) FROM reviews GROUP BY repo, number)
@@ -605,6 +605,9 @@ const (
 
 // StoppedByYou is what a review says when you stopped it while it was queued or running.
 const StoppedByYou = "stopped by you"
+
+// HeldOff is what a review says when it waits for you because automatic reviews are off.
+const HeldOff = "held: automatic reviews are off"
 
 // StopQueued stops review id if it is still waiting in line, and says whether it was.
 func (s *Store) StopQueued(id int64) (bool, error) {

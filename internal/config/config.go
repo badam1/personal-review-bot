@@ -25,7 +25,7 @@ type Config struct {
 	WebAddr      string        // confirmation page; 127.0.0.1 only
 	MaxParallel  int           // reviews running at the same time
 	AgentTimeout time.Duration // per Claude run
-	HoldAt       int           // % of the Claude plan's 5-hour or weekly limit from which requested reviews wait for you to start them (100 = never)
+	AutoReview   bool          // review new requests on its own; off: they wait on the page until you start them
 	SaveAt       int           // % of the Claude plan's 5-hour or weekly limit from which reviews use cheaper models
 	MinAt        int           // % from which they use the cheapest, at low effort, without the design review
 	SkipDrafts   bool
@@ -63,7 +63,7 @@ func LoadFrom(dir string) Config {
 		WebAddr:      s.str("ADDR", Defaults["ADDR"]),
 		MaxParallel:  s.int("PARALLEL"),
 		AgentTimeout: time.Duration(s.int("AGENT_TIMEOUT_MINUTES")) * time.Minute,
-		HoldAt:       s.int("HOLD_AT"),
+		AutoReview:   s.str("AUTO_REVIEW", Defaults["AUTO_REVIEW"]) == "1",
 		SaveAt:       s.int("SAVE_AT"),
 		MinAt:        s.int("MIN_AT"),
 		SkipDrafts:   s.str("SKIP_DRAFTS", Defaults["SKIP_DRAFTS"]) == "1",

@@ -111,12 +111,12 @@ variable wins over the file, and the page shows that setting locked. After editi
 | `WATERMARK` | `🤖 personal-review-bot`: ends every comment the bot posts, followed by its certainty |
 | `SHOW_LABELS` | `risk/,auto-risk/`: PR labels to show, by prefix, in a column of the lists and on a review, coloured by the level they end in (`/high`, `/medium`, `/low`) |
 | `LABELS_TITLE` | empty: that column's heading, named after the labels (`risk/` and `auto-risk/` make it Risk) |
-| `HOLD_AT` | `70`: % of the plan's 5-hour or weekly limit from which a requested review waits on the page until you start it (`100` = never) |
 | `SAVE_AT` | `75`: % of the plan's 5-hour or weekly limit from which reviews use cheaper models |
 | `MIN_AT` | `90`: % from which they use the cheapest, without the design review |
 | `POLL_SECONDS` | `120`: how often to look for review requests |
 | `PARALLEL` | `2`: reviews at a time |
 | `AGENT_TIMEOUT_MINUTES` | `20`: how long one reviewer may run |
+| `AUTO_REVIEW` | `1`: review new requests on its own; `0` lists them on the page, with size and labels, until you start them |
 | `SKIP_DRAFTS` | `1`: leave draft PRs until they're ready |
 | `MAX_AGE_DAYS` | `14`: skip PRs with no activity for this long, until there is some; `0` never skips |
 | `ADDR` | `127.0.0.1:12346`: where the page is served, on this computer only |
