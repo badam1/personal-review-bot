@@ -252,9 +252,15 @@ func run(ctx context.Context, d Deps, id int64, next *int64) (err error) {
 		plan = plan.Deep() // you asked for it: no usage savings
 	} else if u, ok := usageNow(ctx, d, stage); ok {
 		used, window := u.Peak(time.Now())
-		plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
-		if plan.Saving != "" {
-			d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)
+		if d.Cfg.UseCredits && u.Credits {
+			if used >= float64(d.Cfg.SaveAt)/100 {
+				plan.Reasons = append(plan.Reasons, fmt.Sprintf("usual models at %s %.0f%%: usage credits cover it", window, used*100))
+			}
+		} else {
+			plan = plan.Within(used, window, float64(d.Cfg.SaveAt)/100, float64(d.Cfg.MinAt)/100)
+			if plan.Saving != "" {
+				d.Log("%s: %s at %s effort", tag, plan.Models(), plan.Effort)
+			}
 		}
 	}
 	_ = d.Store.SetPlan(id, pr.Title, pr.Author, pr.HeadSHA, plan.Tier, plan.Models(), strings.Join(plan.Reasons, " · "),

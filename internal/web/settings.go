@@ -41,6 +41,8 @@ type settingsPage struct {
 	OpenErr    string // why it failed
 	Usage      int    // % of the fuller of the plan's limits now (-1: not known yet)
 	Mark       int    // where the bar marks it
+	Credits    string // usage credits as the last reading saw them: on (with room), off (off or used up), "" (not known)
+	Covered    bool   // usage credits are on and USE_CREDITS uses them: reviews keep the usual models
 	Zones      zones  // the bar of which models reviews use as the plan fills
 	LabelsAuto string // the labels column's heading when LABELS_TITLE is empty
 	Moved      string // where a saved ADDR moves the page once the bot restarts ("": it is where it is)
@@ -100,7 +102,7 @@ var editable = []struct{ name, label string }{
 	{"AUTO_REVIEW", "Review on its own"}, {"ORG", "Organisations"}, {"SKIP_DRAFTS", "Skip draft PRs"}, {"MAX_AGE_DAYS", "Leave quiet PRs alone after"},
 	{"POLL_SECONDS", "Check GitHub every"}, {"PARALLEL", "Reviews at a time"}, {"AUTO_POST", "Post on its own"},
 	{"THRESHOLD", "Certainty needed"}, {"APPROVE_TEXT", "Approval message"}, {"WATERMARK", "Signature"},
-	{"SAVE_AT", "Cheaper models from"}, {"MIN_AT", "Cheapest from"}, {"AGENT_TIMEOUT_MINUTES", "Time limit per reviewer"},
+	{"USE_CREDITS", "Use usage credits"}, {"SAVE_AT", "Cheaper models from"}, {"MIN_AT", "Cheapest from"}, {"AGENT_TIMEOUT_MINUTES", "Time limit per reviewer"},
 	{"SHOW_LABELS", "PR labels to show"}, {"LABELS_TITLE", "Column heading"}, {"ADDR", "Address"}, {"UPDATE_CHECK", "Look for new releases"},
 }
 
@@ -108,7 +110,7 @@ var editable = []struct{ name, label string }{
 var shownDefault = map[string]string{
 	"AUTO_REVIEW": "on", "ORG": "any org", "SKIP_DRAFTS": "on", "MAX_AGE_DAYS": "14 days", "POLL_SECONDS": "2 min", "PARALLEL": "2",
 	"AUTO_POST": "low and medium", "THRESHOLD": "80%", "APPROVE_TEXT": "LGTM :+1:", "WATERMARK": "🤖 personal-review-bot",
-	"SAVE_AT": "75%", "MIN_AT": "90%", "AGENT_TIMEOUT_MINUTES": "20 minutes", "SHOW_LABELS": "risk/, auto-risk/",
+	"USE_CREDITS": "on", "SAVE_AT": "75%", "MIN_AT": "90%", "AGENT_TIMEOUT_MINUTES": "20 minutes", "SHOW_LABELS": "risk/, auto-risk/",
 	"LABELS_TITLE": "named after the labels", "ADDR": "127.0.0.1:12346", "UPDATE_CHECK": "on", "UPDATE_REPO": "badam1/personal-review-bot",
 }
 
@@ -211,6 +213,11 @@ func (s *server) settingsPage(ctx context.Context, saved config.Config, values m
 		five, week := u.At(time.Now())
 		p.Usage = int(max(five, week)*100 + .5)
 		p.Mark = min(p.Usage, 99)
+		p.Credits = "off"
+		if u.Credits {
+			p.Credits = "on"
+		}
+		p.Covered = u.Credits && values["USE_CREDITS"] == "1"
 	}
 	save, _ := strconv.Atoi(values["SAVE_AT"])
 	cheapest, _ := strconv.Atoi(values["MIN_AT"])

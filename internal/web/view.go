@@ -31,7 +31,11 @@ type headerView struct {
 	Token    string
 }
 
-type usageView struct{ FiveHour, Week int } // percent of the plan's 5-hour and weekly limits
+// usageView is how full the plan's 5-hour and weekly limits are, in percent, and whether usage credits go on past them.
+type usageView struct {
+	FiveHour, Week int
+	Credits        bool
+}
 
 // versionView is the version button and its menu: up to date, a release to install, an update under way or just done.
 type versionView struct {
@@ -81,7 +85,7 @@ func (s *server) headerView() *headerView {
 	h.Watching = !h.LastPoll.IsZero() && time.Since(h.LastPoll) < 2*interval+30*time.Second
 	if u, ok := pipeline.LoadUsage(st); ok {
 		five, week := u.At(time.Now())
-		h.Usage = &usageView{FiveHour: int(five*100 + .5), Week: int(week*100 + .5)}
+		h.Usage = &usageView{FiveHour: int(five*100 + .5), Week: int(week*100 + .5), Credits: u.Credits}
 	}
 	h.Version = s.versionView()
 	return h

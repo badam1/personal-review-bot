@@ -2,6 +2,7 @@ package web
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -408,5 +409,30 @@ func TestSettingsLabelsHeading(t *testing.T) {
 	s.post("/settings", url.Values{"LABELS_TITLE": {""}})
 	if env := fileText(t, filepath.Join(dir, "config.env")); env != "" {
 		t.Errorf("emptied, config.env still has %q", env)
+	}
+}
+
+// While usage credits have room, the bar and the Cost section say so and that reviews keep the usual models; with
+// USE_CREDITS off the section no longer says they do.
+func TestUsageCredits(t *testing.T) {
+	s, _ := newSettingsSite(t)
+	later := time.Now().Add(48 * time.Hour).UTC().Format(time.RFC3339)
+	if err := s.st.SetMeta("usage", fmt.Sprintf(`{"five_hour":0.01,"five_hour_resets":%q,"week":0.94,"week_resets":%q,"credits":true,"seen":%q}`,
+		later, later, time.Now().UTC().Format(time.RFC3339))); err != nil {
+		t.Fatal(err)
+	}
+	_, page := s.get("/")
+	want(t, page, "<b>94%</b>", "+ credits</span>")
+	_, page = s.get("/settings")
+	want(t, page, `data-label="Use usage credits"`, "Now: on, with room.", "reviews keep the usual models for now")
+
+	if rec := s.post("/settings", url.Values{"USE_CREDITS": {"0"}}); rec.Code != http.StatusSeeOther {
+		t.Fatalf("save: %d %s", rec.Code, rec.Body)
+	}
+	if s.srv.cfg().UseCredits {
+		t.Error("USE_CREDITS=0 didn't reach the running config")
+	}
+	if _, page = s.get("/settings"); strings.Contains(page, "keep the usual models for now") {
+		t.Error("with USE_CREDITS off the page still says reviews keep the usual models")
 	}
 }
