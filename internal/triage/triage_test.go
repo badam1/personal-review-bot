@@ -152,11 +152,12 @@ func TestReviewerSelection(t *testing.T) {
 	}
 
 	code := Make(gh.PR{Additions: 40}, files("cmd/main.go"), k.Reviewers)
-	if !slices.Equal(code.Agents, []string{"logic", "security", "integration", "docs"}) {
+	if !slices.Equal(code.Agents, []string{"logic", "security", "integration", "comments", "docs"}) {
 		t.Errorf("code PR runs %v", code.Agents)
 	}
-	if code.ModelFor("security") != "opus" || code.ModelFor("logic") != "haiku" {
-		t.Errorf("models: security %s, logic %s", code.ModelFor("security"), code.ModelFor("logic"))
+	if code.ModelFor("security") != "opus" || code.ModelFor("logic") != "haiku" || code.ModelFor("comments") != "haiku" {
+		t.Errorf("models: security %s, logic %s, comments %s", code.ModelFor("security"), code.ModelFor("logic"),
+			code.ModelFor("comments"))
 	}
 	tf := Make(gh.PR{Additions: 40}, files("main.tf"), k.Reviewers)
 	if !slices.Contains(tf.Agents, "cost") || !slices.Contains(tf.Agents, "infra") ||
