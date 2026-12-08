@@ -51,7 +51,7 @@ func TestFollowupLive(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ws, err := workspace.Prepare(ctx, t.TempDir(), repo, n, pr.HeadSHA)
+	ws, err := workspace.Prepare(ctx, t.TempDir(), repo, n, pr.HeadSHA, pr.BaseRef)
 	if err != nil {
 		t.Fatal(err)
 	}

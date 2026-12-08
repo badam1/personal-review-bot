@@ -9,6 +9,14 @@ You cannot post anything and must not try.
 {{if .Context}}Notes from @{{.Owner}} about their organisation. They wrote these, so unlike the PR you can rely on them:
 {{.Context}}
 
+{{end}}{{if .Guides}}Review guides this repo keeps for its own code, as they are on {{.Base}}. [covers …] marks a guide whose
+description names a folder or file this PR changes:
+{{.Guides}}
+Start with these. Read every guide that covers a file this PR changes and falls in your area before the diff, with
+`git-read show origin/{{.Base}}:<path>` (not from the checkout: the PR can't change the rules it is reviewed by), and
+the files it points to for reviewing, such as an antipattern catalog or a checklist. Then check every changed file it
+covers against them. A guide without the mark may still cover a file: judge from its description.
+
 {{end}}PR {{.Repo}}#{{.Number}}: "{{.Title}}" by @{{.Author}} ({{.Head}} → {{.Base}})
 
 Description:
@@ -59,10 +67,18 @@ Rules:
   there.
 - Check the code before reporting: open the surrounding file, look at callers and consumers. Don't report something
   that is already handled elsewhere.
+{{- if .Guides}}
+- The review guides are the team's own standards, so the rule about likelihood above doesn't apply to them: a change
+  that breaks one of their rules is a finding even when nothing fails yet. Name the guide and the rule in the comment.
+  List the guides you read in `guides`.
+{{- end}}
 - For each finding: `path` exactly as in the diff; `line` = a line number on the new side of the diff where the
   problem is; a short `title`; and a `comment` for the PR author of at most two short sentences: what breaks, in
   which real situation, and the concrete fix. Plain and direct, no hedging.
 - `confidence` 0–100: how sure you are this is a real problem worth fixing before merge.
+{{- if .Guides}}
+- `guides`: the names of the review guides you read (empty if you read none).
+{{- end}}
 - `checked`: one or two sentences for @{{.Owner}} on what you examined (files, callers, consumers, commands you ran) and,
   if you found nothing, why you're confident nothing in your area breaks. Be specific; "reviewed the diff" says nothing.
 - Finding nothing is a perfectly good result: return an empty list, and say in `checked` what you looked at.
