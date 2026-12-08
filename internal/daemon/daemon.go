@@ -229,7 +229,8 @@ func poll(d pipeline.Deps) bool {
 			continue
 		}
 		if _, err := d.Store.Insert(&store.Review{Repo: pr.Repo, Number: pr.Number, URL: pr.URL, Title: pr.Title,
-			Author: pr.Author, HeadSHA: pr.HeadSHA, Status: store.Queued, Source: source}); err != nil {
+			Author: pr.Author, HeadSHA: pr.HeadSHA, Status: store.Queued, Source: source, Additions: pr.Additions,
+			Deletions: pr.Deletions, Files: pr.Files}); err != nil {
 			log.Printf("queue %s#%d: %v", pr.Repo, pr.Number, err)
 			continue
 		}

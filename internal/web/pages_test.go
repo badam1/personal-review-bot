@@ -915,10 +915,10 @@ func TestStopReview(t *testing.T) {
 	s := newSite(t)
 	running := s.review(50, store.Running, "")
 	queued, _ := s.st.Insert(&store.Review{Repo: "acme/infra", Number: 51, Title: "PR 51", Author: "dev", HeadSHA: "aaa",
-		Status: store.Queued})
+		Status: store.Queued, Additions: 12, Deletions: 3})
 	_, page := s.get("/")
 	want(t, page, fmt.Sprintf(`<form method="post" action="/r/%d">`, running), fmt.Sprintf(`<form method="post" action="/r/%d">`, queued),
-		`<button class="btn small" name="action" value="stop"`)
+		`<button class="btn small" name="action" value="stop"`, `<span class="mono">+12 −3</span>`)
 	_, page = s.get(fmt.Sprintf("/r/%d", running))
 	want(t, page, `name="action" value="stop"`, ">Stop review</button>")
 

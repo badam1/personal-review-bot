@@ -929,7 +929,8 @@ func (s *server) requeue(rev *store.Review, deep bool) (int64, bool, error) {
 		what = "deep " + what
 	}
 	id, err := s.d.Store.Insert(&store.Review{Repo: rev.Repo, Number: rev.Number, URL: rev.URL, Title: rev.Title,
-		Author: rev.Author, HeadSHA: rev.HeadSHA, Status: store.Queued, Source: source, DryRun: rev.DryRun, Deep: deep})
+		Author: rev.Author, HeadSHA: rev.HeadSHA, Status: store.Queued, Source: source, DryRun: rev.DryRun, Deep: deep,
+		Additions: rev.Additions, Deletions: rev.Deletions, Files: rev.Files})
 	if err != nil {
 		return 0, false, err
 	}

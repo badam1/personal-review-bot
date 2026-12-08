@@ -579,7 +579,7 @@
         <div class="main">
           <a class="ttl" href="/r/{{.ID}}">{{.Title}}</a>
           <div class="meta"><a class="mono pr" href="{{timeline .Repo .Number}}" title="{{.Repo}}: every review of this PR">{{repoName .Repo}}#{{.Number}}</a>
-            <span>by <b>@{{.Author}}</b></span>{{if .Deep}}<span class="tag deep">deep review</span>{{end}}{{with iteration .}}<span>{{.}}</span>{{end}}{{template "labels" .Labels}}{{if .CostUSD}}<span>{{money .CostUSD}} so far</span>{{end}}</div>
+            <span>by <b>@{{.Author}}</b></span>{{if .Deep}}<span class="tag deep">deep review</span>{{end}}{{with iteration .}}<span>{{.}}</span>{{end}}{{if or .Additions .Deletions}}<span class="mono">+{{.Additions}} −{{.Deletions}}</span>{{end}}{{template "labels" .Labels}}{{if .CostUSD}}<span>{{money .CostUSD}} so far</span>{{end}}</div>
         </div>
         <div class="acts">{{template "gh-pr-small" .URL}}<form method="post" action="/r/{{.ID}}"><input type="hidden" name="csrf" value="{{$.Token}}"><input type="hidden" name="back" value="/">
           <button class="btn small" name="action" value="stop" title="Stop this review: nothing more of it runs, and nothing is posted">Stop</button></form></div>
